@@ -53,8 +53,7 @@ To maintain high code quality, this project strictly adheres to a branch-based w
 ---
 
 ## 👥 Team
-- **Product & AI Lead:** [Insert Name Here]
-- **Backend Developer:** [Insert Name Here]
-- **Frontend Developer:** [Insert Name Here]
+- **Product & AI Lead:** [Eylül Zeynep Kul]
+- **Backend Developer:** [Ömer Utku Büyükkılıç]
+- **Frontend Developer:** [Burak Zeki]
 
-*This project is being developed as part of the Software Development Plan (SDP) assignment.*
