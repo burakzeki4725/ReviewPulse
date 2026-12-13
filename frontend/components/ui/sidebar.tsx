@@ -1,6 +1,7 @@
 "use client";
 import { cn } from "@/lib/utils";
 import React, { useState, createContext, useContext } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { IconMenu2, IconX } from "@tabler/icons-react";
 
@@ -157,17 +158,21 @@ export const MobileSidebar = ({
 export const SidebarLink = ({
   link,
   className,
+  active = false,
   ...props
 }: {
   link: Links;
   className?: string;
+  active?: boolean;
 }) => {
   const { open, animate } = useSidebar();
   return (
-    <a
+    <Link
       href={link.href}
+      aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center justify-start gap-2  group/sidebar py-2",
+        "flex items-center justify-start gap-2 group/sidebar rounded-md px-2 py-2",
+        active && "bg-neutral-200 font-medium dark:bg-neutral-700",
         className
       )}
       {...props}
@@ -183,6 +188,6 @@ export const SidebarLink = ({
       >
         {link.label}
       </motion.span>
-    </a>
+    </Link>
   );
 };
