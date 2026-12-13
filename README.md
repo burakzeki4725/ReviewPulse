@@ -7,33 +7,69 @@ ReviewPulse is an intelligent pipeline designed to bridge the gap between user f
 ---
 
 ## ✨ Key Features
-- **🧠 AI-Powered Analysis:** Utilizes the Google Gemini API to categorize reviews (Crash/Bug, UI/UX, Payment, Feature Request).
+- **🧠 AI-Powered Analysis:** Utilizes the Google Gemini API to categorize reviews (Crash/Bug, UX/UI, Billing/Subscription, Feature Request, Other).
 - **📊 Sentiment & Root Cause Extraction:** Analyzes the emotional tone of reviews and identifies the underlying technical root causes of user complaints.
 - **⚙️ Automated Task Generation:** Clusters similar reviews and automatically generates prioritized Kanban task cards for developers.
 - **📋 Interactive Kanban Board:** A built-in, drag-and-drop dashboard to efficiently track task statuses (To Do, In Progress, Resolved).
 
 ## 🛠️ Tech Stack
 - **Backend:** Python, FastAPI
-- **Frontend:** React.js (or Next.js)
+- **Frontend:** Next.js (React, TypeScript, Tailwind CSS)
 - **AI / LLM:** Google Gemini API
-- **Database:** SQLite / PostgreSQL
+- **Database:** SQLite (local development)
+
+## 📁 Project Structure
+```
+backend/            FastAPI app, database, schemas, tests
+backend/services/   AI modules: review analysis, clustering, task generation
+frontend/           Next.js user interface
+data/               Synthetic sample reviews and tasks
+TEAM_PLAN.md        Who owns which files and the 10-day plan
+API_CONTRACT.md     Data formats shared by frontend, backend and AI modules
+```
+
+> **Current status (v0.1 starter):** local demo only. No authentication yet, sample data is synthetic, and the AI modules are not implemented. Do not upload real user data or expose the server to the internet.
 
 ---
 
 ## 💻 Setup and Local Installation
 
+Requirements: Python 3.10+ and Node.js 22.
+
 1. Clone the repository:
-`git clone https://github.com/burakzeki4725/ReviewPulse.git`
-`cd ReviewPulse`
+```bash
+git clone https://github.com/burakzeki4725/ReviewPulse.git
+cd ReviewPulse
+```
 
-2. Install dependencies:
-`pip install -r requirements.txt`
+2. Run the backend (terminal 1, in the project root):
+```bash
+python -m venv .venv
+# macOS / Linux:
+source .venv/bin/activate
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
 
-3. Configure Environment Variables (Create a .env file in the root directory):
-`GEMINI_API_KEY=your_google_gemini_api_key_here`
+python -m pip install -r backend/requirements.txt
+python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+```
+API docs: http://127.0.0.1:8000/docs · health check: http://127.0.0.1:8000/health
 
-4. Run the local server:
-`uvicorn main:app --reload`
+3. Run the frontend (terminal 2, in the project root):
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Open http://localhost:3000. Move a card, refresh the page: the status is kept in SQLite. To reset the demo, stop the backend and delete `backend/reviewpulse.db`.
+
+4. Environment variables: copy `.env.example` to `.env` and fill in your own values. The Gemini API key is used **only by the backend**. Never commit `.env` files or keys.
+
+## 🧪 Tests
+```bash
+python -m pytest -q backend/tests      # backend, with the venv active
+cd frontend && npm run build           # frontend build check
+```
 
 ---
 
@@ -43,7 +79,7 @@ To maintain high code quality, this project strictly adheres to a branch-based w
 
 - `main`: **Production-ready code only.** Contains thoroughly tested and stable releases.
 - `dev`: **Active integration branch.** All completed features are merged here first for testing.
-- `feature/<name>`: **Individual development branches** (e.g., `feature/llm-analysis`).
+- `feature/<name>`: **Individual development branches** (`feature/ai-analysis`, `feature/backend`, `feature/frontend`).
 
 ⚠️ **Important Rules:**
 1. Direct pushes to the `main` and `dev` branches are **strictly prohibited**.
@@ -53,7 +89,11 @@ To maintain high code quality, this project strictly adheres to a branch-based w
 ---
 
 ## 👥 Team
-- **Product & AI Lead:** [Eylül Zeynep Kul]
-- **Backend Developer:** [Ömer Utku Büyükkılıç]
-- **Frontend Developer:** [Burak Zeki]
+- **Product & AI Lead:** Eylül Zeynep Kul
+- **Backend Developer:** Ömer Utku Büyükkılıç
+- **Frontend Developer:** Burak Zeki
 
+## 🙏 Credits
+Parts of the frontend UI (`frontend/components/ui`, `hooks`, `globals.css`, `lib/utils.ts` and project configuration) are reused from [DothTrack](https://github.com/bedirhangull/dothtrack-task-managment) (commit 54c7693). Its Supabase and browser-side Gemini integrations were not included.
+
+*This project is being developed as part of the Software Development Plan (SDP) assignment.*

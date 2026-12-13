@@ -1,0 +1,4 @@
+id,rating,title,text,date,app_version,country,source
+1,1,Crash,App crashes when opening settings,2026-12-01,1.2,TR,synthetic
+2,1,Crash,Opening settings closes the app,2026-12-01,1.2,TR,synthetic
+3,1,Crash,Settings screen crashes every time,2026-12-01,1.2,TR,synthetic
