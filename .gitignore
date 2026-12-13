@@ -14,7 +14,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
+/lib/
 lib64/
 parts/
 sdist/
@@ -214,6 +214,14 @@ tempCodeRunnerFile.py
 # Marimo
 marimo/_static/
 marimo/_lsp/
+# ReviewPulse (starter)
+.env.*
+!.env.example
+*.db
+node_modules/
+.next/
+.pytest_cache/
+.DS_Store
 __marimo__/
 
 # Streamlit
