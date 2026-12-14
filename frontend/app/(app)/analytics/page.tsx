@@ -1,42 +1,68 @@
 'use client';
-// Step 1: placeholder with headline numbers. Step 4 adds the charts.
 
-import { getAnalyses, getReviews, getTasks } from '@/lib/api';
+import { getReviewResults, getTasks } from '@/lib/api';
+import { CATEGORIES, SENTIMENTS } from '@/lib/types';
 import { useData } from '@/lib/use-data';
+import { SummaryCards } from '@/components/summary-cards';
 import { Card, CardContent } from '@/components/ui/card';
-import { ErrorState, LoadingState, PageHeader } from '@/components/states';
+import { EmptyState, ErrorState, LoadingState, PageHeader } from '@/components/states';
+
+async function loadAnalytics() {
+  const [{ reviews, analyses, pending }, tasks] = await Promise.all([getReviewResults(), getTasks()]);
+  const avg = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+  const current = [...analyses.values()];
+  const negative = current.filter((a) => a.sentiment === 'Negative').length;
+  return {
+    summary: [
+      { label: 'Reviews', value: reviews.length },
+      { label: 'Average rating', value: reviews.length ? avg.toFixed(1) : '–' },
+      { label: 'Negative', value: current.length ? `${Math.round(negative / current.length * 100)}%` : '–' },
+      { label: 'Open critical tasks', value: tasks.filter((t) => t.priority === 'Critical' && t.status !== 'Resolved').length },
+    ],
+    count: current.length,
+    pending: pending.size,
+    groups: [
+      { title: 'Category', rows: CATEGORIES.map((label) => ({ label, count: current.filter((a) => a.category === label).length })) },
+      { title: 'Sentiment', rows: SENTIMENTS.map((label) => ({ label, count: current.filter((a) => a.sentiment === label).length })) },
+    ],
+  };
+}
 
 export default function AnalyticsPage() {
-  const { data, error, loading, reload } = useData(async () => {
-    const [reviews, analyses, tasks] = await Promise.all([getReviews(), getAnalyses(), getTasks()]);
-    const avg = reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0;
-    const negative = analyses.filter((a) => a.sentiment === 'Negative').length;
-    return [
-      { label: 'Reviews', value: String(reviews.length) },
-      { label: 'Average rating', value: reviews.length ? avg.toFixed(1) : '–' },
-      { label: 'Negative', value: analyses.length ? `${Math.round((negative / analyses.length) * 100)}%` : '–' },
-      { label: 'Open critical tasks', value: String(tasks.filter((t) => t.priority === 'Critical' && t.status !== 'Resolved').length) },
-    ];
-  });
+  const { data, error, loading, reload } = useData(loadAnalytics);
 
   return (
     <>
-      <PageHeader title="Analytics" description="Overview of review categories, sentiment and trends" />
+      <PageHeader title="Analytics" description="Review categories, sentiment and task overview" />
       {loading && <LoadingState rows={1} />}
       {error && <ErrorState message={error} onRetry={reload} />}
       {data && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {data.map((s) => (
-            <Card key={s.label}>
-              <CardContent className="pt-4">
-                <p className="text-sm text-muted-foreground">{s.label}</p>
-                <p className="mt-1 text-3xl font-bold">{s.value}</p>
-              </CardContent>
-            </Card>
-          ))}
+        <div className="space-y-5">
+          <SummaryCards items={data.summary} />
+          <p className="text-sm">Analyzed reviews · {data.count} &nbsp; Pending analysis · {data.pending}</p>
+          {data.count === 0 ? (
+            <EmptyState title="No current analysis results" hint="Use the Board to analyze reviews or retry pending reviews." />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {data.groups.map(({ title, rows }) => (
+                <Card key={title}>
+                  <CardContent>
+                    <h2 className="mb-3 font-semibold">{title}</h2>
+                    <dl className="divide-y text-sm">
+                      {rows.map(({ label, count }) => (
+                        <div key={label} className="flex justify-between gap-2 py-2">
+                          <dt>{label}</dt>
+                          <dd className="font-medium tabular-nums">{count}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
       )}
-      <p className="mt-6 text-sm text-muted-foreground">Charts arrive in Step 4. Sentiment uses mock analysis data until the AI module is ready.</p>
     </>
   );
 }

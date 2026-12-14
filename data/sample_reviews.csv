@@ -2,3 +2,20 @@ id,rating,title,text,date,app_version,country,source
 1,1,Crash,App crashes when opening settings,2026-12-01,1.2,TR,synthetic
 2,1,Crash,Opening settings closes the app,2026-12-01,1.2,TR,synthetic
 3,1,Crash,Settings screen crashes every time,2026-12-01,1.2,TR,synthetic
+4,2,Settings crash,The app shuts down when I open settings,2026-12-02,1.2,US,synthetic
+5,1,App crash,Cannot open settings without crashing,2026-12-02,1.2,DE,synthetic
+6,1,Double payment,I was charged twice for my subscription,2026-12-02,1.2,TR,synthetic
+7,1,Billing problem,My subscription payment was taken twice,2026-12-03,1.2,US,synthetic
+8,2,Duplicate charge,The app charged me twice for one subscription,2026-12-03,1.2,GB,synthetic
+9,1,Payment error,I received two charges for the same subscription,2026-12-03,1.2,DE,synthetic
+10,3,Navigation,The navigation menu is confusing,2026-12-04,1.2,TR,synthetic
+11,3,Confusing menu,It is difficult to find pages in the navigation menu,2026-12-04,1.2,US,synthetic
+12,3,Navigation problem,The navigation menu is hard to use,2026-12-04,1.2,FR,synthetic
+13,3,Menu design,Finding features through the navigation menu is difficult,2026-12-05,1.2,GB,synthetic
+14,5,Dark mode,Great app but please add dark mode,2026-12-05,1.2,TR,synthetic
+15,5,Feature suggestion,I love the app and would like a dark mode option,2026-12-05,1.2,US,synthetic
+16,4,Night theme,The app is great and a dark mode would make it even better,2026-12-06,1.2,DE,synthetic
+17,5,Excellent app,Everything works perfectly and I love this app,2026-12-06,1.2,TR,synthetic
+18,5,Great experience,Very useful application with no problems,2026-12-06,1.2,FR,synthetic
+19,2,Login error,The app shows an error when I try to log in,2026-12-07,1.2,US,synthetic
+20,2,Notifications,Push notifications do not arrive on my device,2026-12-07,1.2,GB,synthetic

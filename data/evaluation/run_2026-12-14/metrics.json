@@ -1,0 +1,73 @@
+{
+  "dataset_sha256": "a0fe95c7c67833103338701fef824feaa6c226f6c80153ae9c18962114b1cd05",
+  "predictions_sha256": "9bd046780abee785b62397ed9ae0881b0ff937172d06872d60da67b47e6f9f48",
+  "metrics": {
+    "category_accuracy": {
+      "matches": 29,
+      "total": 30,
+      "percent": 96.67,
+      "misses": [
+        1027
+      ]
+    },
+    "sentiment_accuracy": {
+      "matches": 30,
+      "total": 30,
+      "percent": 100.0,
+      "misses": []
+    },
+    "root_cause_keywords_only": {
+      "matches": 20,
+      "total": 21,
+      "percent": 95.24,
+      "misses": [
+        1015
+      ]
+    },
+    "root_cause_exact_labels": {
+      "matches": 9,
+      "total": 9,
+      "percent": 100.0,
+      "misses": []
+    },
+    "root_cause_combined": {
+      "matches": 29,
+      "total": 30,
+      "percent": 96.67,
+      "misses": [
+        1015
+      ]
+    },
+    "score_consistency": {
+      "matches": 30,
+      "total": 30,
+      "percent": 100.0,
+      "misses": []
+    },
+    "analysis_completeness": {
+      "matches": 30,
+      "total": 30,
+      "percent": 100.0,
+      "misses": []
+    }
+  },
+  "human_evaluation": {
+    "correct": 30,
+    "hallucinations": 0,
+    "accuracy_percent": 100.0,
+    "meets_synthetic_criterion": true,
+    "incorrect": 0,
+    "total": 30,
+    "invented_claims": 0,
+    "method": "Human review with ChatGPT assistance",
+    "independent_review": false,
+    "missing_ids": [],
+    "duplicate_ids": [],
+    "unknown_ids": [],
+    "exact_prediction_text_matches": 30,
+    "nonempty_reasons": 30,
+    "judgments_sha256": "e3421c90fa8f46224f4d626564ec274092bbe0e0645a985d56463a960f2b29f9"
+  },
+  "NFR_30": "Completed",
+  "scope": "D2 §4.7, page 16. Only the 30 manually judged synthetic outputs for this run. No real-world extrapolation."
+}

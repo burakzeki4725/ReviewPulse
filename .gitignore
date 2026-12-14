@@ -226,3 +226,32 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local SQLite snapshots, sidecars and backup copies
+*.db.*
+*.db-*
+*.sqlite
+*.sqlite.*
+*.sqlite-*
+*.sqlite3
+*.sqlite3.*
+*.sqlite3-*
+*.bak
+*.backup
+*.sql.gz
+*.tsbuildinfo
+*.pem
+*.key
+# Keep live run artifacts local except for the reviewed synthetic scoring bundle.
+data/evaluation/run_*/*
+!data/evaluation/run_2026-12-14/predictions.json
+!data/evaluation/run_2026-12-14/metrics.json
+!data/evaluation/run_2026-12-14/reviewpulse-judgments-2026-12-14.json
+frontend/next-env.d.ts
+*.db_*
+*.sqlite_*
+*.sqlite3_*
+backups/
+.vscode/
+.idea/
+frontend/out/

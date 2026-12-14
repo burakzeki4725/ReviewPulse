@@ -41,3 +41,19 @@ export type Task = {
   assignee_id: number | null;
   due_date: string | null;
 };
+
+export type PendingState = {
+  status: 'idle' | 'Pending analysis';
+  pending_review_ids: number[];
+};
+
+export type AnalysisSummary = {
+  status: 'success';
+  total_reviews: number;
+  total_analyses: number;
+  total_clusters: number;
+  total_tasks: number;
+  analyses: Analysis[];
+  clusters: number[][];
+  tasks: Task[];
+};

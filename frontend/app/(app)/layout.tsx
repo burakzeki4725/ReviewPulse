@@ -1,6 +1,5 @@
 'use client';
-// Shell for every signed-in page: sidebar on the left, page content on the right.
-// Adapted from DothTrack's app/dashboard/layout.tsx.
+// Shared ReviewPulse navigation and content area for the three project views.
 
 import React, { useState } from 'react';
 import { usePathname } from 'next/navigation';
