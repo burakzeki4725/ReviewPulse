@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { ErrorState, LoadingState } from '@/components/states';
-import { getAnalyses, getReviews } from '@/lib/api';
+import { getReviewResults } from '@/lib/api';
 import { mockMembers } from '@/lib/mock';
 import type { Analysis, Review, Sentiment, Task } from '@/lib/types';
 import { useData } from '@/lib/use-data';
@@ -103,12 +103,10 @@ function TaskDetail({ task }: { task: Task }) {
 
 function SourceReviews({ ids }: { ids: number[] }) {
   const { data, error, loading, reload } = useData(async () => {
-    const [reviews, analyses] = await Promise.all([getReviews(), getAnalyses()]);
+    // getReviewResults drops saved analyses for reviews still pending a retry, so nothing stale shows.
+    const { reviews, analyses } = await getReviewResults();
     const wanted = new Set(ids);
-    return {
-      reviews: reviews.filter((r) => wanted.has(r.id)),
-      analyses: new Map(analyses.map((a) => [a.review_id, a])),
-    };
+    return { reviews: reviews.filter((r) => wanted.has(r.id)), analyses };
   });
 
   return (
