@@ -2,15 +2,15 @@
 
 **An Autonomous AI Assistant for App Store Review Analysis & Task Assignment**
 
-ReviewPulse is an intelligent pipeline designed to bridge the gap between user feedback and development teams. By leveraging Large Language Models (LLMs) to analyze thousands of App Store reviews, it automatically extracts critical software bugs, UI/UX complaints, and payment issues, seamlessly converting them into actionable tasks on a Kanban board.
+ReviewPulse groups related feedback and turns recurring problems and feature requests into Kanban tasks. This branch connects the AI pipeline to the team's App Router UI and a single-project FastAPI demo.
 
 ---
 
 ## ✨ Key Features
-- **🧠 AI-Powered Analysis:** Utilizes the Google Gemini API to categorize reviews (Crash/Bug, UX/UI, Billing/Subscription, Feature Request, Other).
-- **📊 Sentiment & Root Cause Extraction:** Analyzes the emotional tone of reviews and identifies the underlying technical root causes of user complaints.
-- **⚙️ Automated Task Generation:** Clusters similar reviews and automatically generates prioritized Kanban task cards for developers.
-- **📋 Interactive Kanban Board:** A built-in, drag-and-drop dashboard to efficiently track task statuses (To Do, In Progress, Resolved).
+- **AI analysis** uses Gemini to categorize reviews and infer sentiment, a signed score and an evidence-based possible cause. Insufficient evidence cannot generate a card.
+- **Task generation** groups similar findings and creates a prioritized card for at least three related reviews. Matching cards retain workflow state.
+- **Board** runs analysis, displays its summary and retries pending reviews. Status buttons persist changes in SQLite. Drag-and-drop is a separate frontend milestone.
+- **Reviews and Analytics** read saved API results. Pending reviews stay out of current sentiment and category counts.
 
 ## 🛠️ Tech Stack
 - **Backend:** Python, FastAPI
@@ -23,53 +23,55 @@ ReviewPulse is an intelligent pipeline designed to bridge the gap between user f
 backend/            FastAPI app, database, schemas, tests
 backend/services/   AI modules: review analysis, clustering, task generation
 frontend/           Next.js user interface
-data/               Synthetic sample reviews and tasks
+data/               20 demo reviews and a separate 30-case evaluation dataset
 TEAM_PLAN.md        Who owns which files and the 10-day plan
 API_CONTRACT.md     Data formats shared by frontend, backend and AI modules
 ```
 
-> **Current status (v0.1 starter):** local demo only. No authentication yet, sample data is synthetic, and the AI modules are not implemented. Do not upload real user data or expose the server to the internet.
+> **Local demo only.** Project 1 uses synthetic data and has no authentication. Keep both servers on loopback. Do not upload real reviews or expose the app publicly. See the [final validation](FINAL_VALIDATION.md), [integration guide](INTEGRATION_GUIDE.md), [test results](TEST_REPORT.md), [accuracy report](ACCURACY_REPORT.md) and [requirements review](REQUIREMENTS_REVIEW.md).
 
 ---
 
 ## 💻 Setup and Local Installation
 
-Requirements: Python 3.10+ and Node.js 22.
+Use Python 3.10+ and Node.js 20.9+ (Node.js 22 or newer recommended). The integration checks used Python 3.14 and Node.js 26. Run from the repository root on a checkout containing the AI changes. These POSIX commands reserve separate ports for the integration copy.
 
-1. Clone the repository:
-```bash
-git clone https://github.com/burakzeki4725/ReviewPulse.git
-cd ReviewPulse
-```
+1. Start the backend in the first terminal.
 
-2. Run the backend (terminal 1, in the project root):
 ```bash
-python -m venv .venv
-# macOS / Linux:
+python3 -m venv .venv
 source .venv/bin/activate
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-
-python -m pip install -r backend/requirements.txt
-python -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+GEMINI_API_KEY='' python -m uvicorn backend.main:app --host 127.0.0.1 --port 8001
 ```
-API docs: http://127.0.0.1:8000/docs · health check: http://127.0.0.1:8000/health
 
-3. Run the frontend (terminal 2, in the project root):
+Use [health](http://127.0.0.1:8001/health) and [API docs](http://127.0.0.1:8001/docs). The default database is `backend/reviewpulse.db`. Set `REVIEWPULSE_DB` to a new file for a fresh run. Existing cards are preserved.
+
+2. Start the frontend in a second terminal.
+
 ```bash
 cd frontend
-npm install
-npm run dev
+npm ci
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8001 npm run dev -- --hostname 127.0.0.1 --port 3001
 ```
-Open http://localhost:3000. Move a card, refresh the page: the status is kept in SQLite. To reset the demo, stop the backend and delete `backend/reviewpulse.db`.
 
-4. Environment variables: copy `.env.example` to `.env` and fill in your own values. The Gemini API key is used **only by the backend**. Never commit `.env` files or keys.
+Open [Board](http://127.0.0.1:3001/board), [Reviews](http://127.0.0.1:3001/reviews) and [Analytics](http://127.0.0.1:3001/analytics). The API base defaults to port 8000 when omitted. Set it **before building** for production mode. The server accepts loopback browser origins on ports 3000 and 3001.
 
-## 🧪 Tests
+3. Keep credentials private.
+
+The command above sets an empty key to disable live inference. New databases start with no analyses or tasks. Without a key, Analyze Reviews returns 503 and queues the reviews. A retry also needs credentials. To enable a separately approved live run, configure `GEMINI_API_KEY` in the backend environment or an ignored root `.env`, restart without the empty override and use the Board action once. Only the API base belongs in frontend configuration. Model selection currently uses `MODEL_NAMES` in the analyzer. The starter's `GEMINI_MODEL` placeholder has no effect. Never commit secrets.
+
+## 🧪 Offline checks
+
 ```bash
-python -m pytest -q backend/tests      # backend, with the venv active
-cd frontend && npm run build           # frontend build check
+python -m compileall -q backend
+python -m pytest -q
+python -m coverage run -m pytest -q
+python -m coverage report
+python -m backend.evaluate_ai
 ```
+
+Use the [browser test instructions](TEST_REPORT.md) for the isolated mock provider and a production frontend build. Direct live scripts, benchmarking and the evaluation live-output flag can spend provider quota.
 
 ---
 
@@ -93,7 +95,8 @@ To maintain high code quality, this project strictly adheres to a branch-based w
 - **Backend Developer:** Ömer Utku Büyükkılıç
 - **Frontend Developer:** Burak Zeki
 
-## 🙏 Credits
-Parts of the frontend UI (`frontend/components/ui`, `hooks`, `globals.css`, `lib/utils.ts` and project configuration) are reused from [DothTrack](https://github.com/bedirhangull/dothtrack-task-managment) (commit 54c7693). Its Supabase and browser-side Gemini integrations were not included.
+## ReviewPulse interface
+
+The team reused existing UI components, hooks, theme and configuration for ReviewPulse. All model calls run on the backend. See [third-party notices](THIRD_PARTY_NOTICES.md) for UI sources and terms.
 
 *This project is being developed as part of the Software Development Plan (SDP) assignment.*

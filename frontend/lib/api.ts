@@ -1,12 +1,11 @@
 // The only place the frontend talks to the backend. Pages call these functions,
 // never fetch() directly, so endpoint changes stay in this file.
 
-import type { Analysis, Review, Status, Task } from './types';
-import { mockAnalyses } from './mock';
+import type { Analysis, AnalysisSummary, PendingState, Review, Status, Task } from './types';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
 
-// Demo backend only has project 1. Becomes the selected project in Step 6 (login & projects).
+// The local ReviewPulse API exposes project 1.
 export const DEFAULT_PROJECT_ID = 1;
 
 export class ApiError extends Error {
@@ -23,7 +22,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: { 'Content-Type': 'application/json', ...init?.headers },
     });
   } catch {
-    throw new ApiError(0, `Backend unreachable at ${BASE}. Is FastAPI running on port 8000?`);
+    throw new ApiError(0, `Backend unreachable at ${BASE}. Is FastAPI running?`);
   }
   if (!res.ok) {
     let detail = res.statusText;
@@ -52,7 +51,29 @@ export const moveTask = (taskId: number, status: Status, projectId = DEFAULT_PRO
     body: JSON.stringify({ status }),
   });
 
-// ---- Mocked until the backend has them ----
+export const getAnalyses = (projectId = DEFAULT_PROJECT_ID) =>
+  request<Analysis[]>(`${project(projectId)}/analyses`);
 
-// TODO(Eylül/Ömer): replace with GET /api/projects/{id}/analyses (name to be agreed).
-export const getAnalyses = async (_projectId = DEFAULT_PROJECT_ID): Promise<Analysis[]> => mockAnalyses;
+export const getPending = (projectId = DEFAULT_PROJECT_ID) =>
+  request<PendingState>(`${project(projectId)}/analyses/pending`);
+
+export const analyzeReviews = (projectId = DEFAULT_PROJECT_ID) =>
+  request<AnalysisSummary>(`${project(projectId)}/analyze`, { method: 'POST' });
+
+export const retryPending = (projectId = DEFAULT_PROJECT_ID) =>
+  request<AnalysisSummary | { status: 'idle'; pending_review_ids: number[] }>(
+    `${project(projectId)}/analyses/retry`, { method: 'POST' },
+  );
+
+// Saved results may contain older values for reviews awaiting a retry.
+export async function getReviewResults(projectId = DEFAULT_PROJECT_ID) {
+  const [reviews, saved, queue] = await Promise.all([
+    getReviews(projectId), getAnalyses(projectId), getPending(projectId),
+  ]);
+  const pending = new Set(queue.pending_review_ids);
+  const ids = new Set(reviews.map((r) => r.id));
+  const analyses = new Map(
+    saved.filter((a) => ids.has(a.review_id) && !pending.has(a.review_id)).map((a) => [a.review_id, a]),
+  );
+  return { reviews, analyses, pending };
+}

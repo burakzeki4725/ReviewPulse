@@ -1,0 +1,184 @@
+"""Optional Chrome smoke test. Run with a Next build for port 8001 and no API server."""
+import json
+import os
+import socket
+import tempfile
+import threading
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import uvicorn
+from playwright.sync_api import expect, sync_playwright
+
+from backend import database
+from backend.main import app
+from backend.services import review_analyzer
+
+WEB = "http://127.0.0.1:3001"
+API = "http://127.0.0.1:8001"
+
+
+class Provider:
+    """Exercise the real prompt, parser and batch workers without a network client."""
+
+    def __init__(self):
+        self.ready = threading.Event()
+        self.fail_second = False
+        self.calls = []
+
+    def respond(self, *, contents, **kwargs):
+        batch, _ = json.JSONDecoder().raw_decode(contents.split("Reviews:", 1)[1].lstrip())
+        ids = [review["review_id"] for review in batch]
+        self.calls.append(ids)
+        if not self.ready.wait(timeout=15) or (self.fail_second and 11 in ids):
+            raise RuntimeError("Simulated outage")
+        results = []
+        for rid in ids:
+            if rid <= 5:
+                values = "Crash/Bug", "Negative", -0.9, "Settings screen crash"
+            elif rid >= 19:
+                values = "Crash/Bug", "Negative", -0.5, "Not enough information"
+            else:
+                values = "Other", "Neutral", 0, "No issue reported"
+            category, sentiment, score, cause = values
+            results.append(dict(review_id=rid, category=category, sentiment=sentiment,
+                                score=score, root_cause=cause))
+        return SimpleNamespace(text=json.dumps(results))
+
+
+def exercise(page, provider):
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    # Block any requests to unrelated servers, including another local demo.
+    page.route("**/*", lambda route: route.continue_()
+               if route.request.url.startswith((WEB + "/", API + "/")) else route.abort())
+    page.set_default_timeout(7000)
+    page.goto(WEB)
+    main = page.locator("main")
+    analyze = main.get_by_role("button", name="Analyze Reviews")
+    retry = main.get_by_role("button", name="Retry Pending Reviews")
+    card = main.get_by_role("heading", name="Investigate: Settings screen crash")
+
+    def column_count(status):
+        column = main.locator("section", has=page.get_by_role("heading", name=status, exact=True))
+        return column.locator('[data-slot="badge"]').first
+
+    def drag_with_keyboard(title, steps_right):
+        # @hello-pangea/dnd keyboard sensor: Space lifts, arrows move between columns, Space drops.
+        handle = main.locator("[data-rfd-drag-handle-draggable-id]",
+                              has=page.get_by_role("heading", name=title))
+        handle.focus()
+        page.keyboard.press("Space")
+        for _ in range(steps_right):
+            page.wait_for_timeout(250)
+            page.keyboard.press("ArrowRight")
+        page.wait_for_timeout(250)
+        page.keyboard.press("Space")
+
+    def visit(path):
+        page.locator(f'nav a[href="/{path}"]').first.click()
+        expect(page).to_have_url(f"{WEB}/{path}")
+
+    expect(main).to_contain_text("No tasks yet")
+    expect(retry).to_be_disabled()
+    visit("reviews")
+    expect(main.get_by_text("Not analyzed", exact=True)).to_have_count(20)
+    visit("analytics")
+    expect(main).to_contain_text("No current analysis results")
+    assert not provider.calls
+    print("PASS empty Board, Reviews and Analytics without inference")
+
+    visit("board")
+    analyze.click()
+    expect(main.get_by_role("button", name="Analyzing…")).to_be_disabled()
+    provider.ready.set()
+    expect(main).to_contain_text("Analysis complete")
+    expect(main.locator("dd")).to_have_text(["20", "20", "1", "1"])
+    expect(card).to_be_visible()
+    drag_with_keyboard("Investigate: Settings screen crash", 2)  # To Do -> In Progress -> Resolved
+    expect(column_count("Resolved")).to_have_text("1")
+    page.reload()
+    expect(column_count("Resolved")).to_have_text("1")
+    visit("reviews")
+    expect(main).to_contain_text("Crash/Bug · Negative · Score -0.90")
+    expect(main).to_contain_text("Possible root cause · Settings screen crash")
+    expect(main).to_contain_text("Not enough information")
+    visit("analytics")
+    expect(main).to_contain_text("Analyzed reviews · 20")
+    expect(main.locator("dd").nth(2)).to_have_text("35%")
+    expect(main.locator("dd").nth(3)).to_have_text("0")
+    print("PASS loading, summary, persisted move, review fields and analytics")
+
+    visit("board")
+    provider.fail_second = True
+    analyze.click()
+    expect(main.get_by_role("alert")).to_contain_text("503")
+    expect(main).to_contain_text("Pending analysis · 10")
+    expect(column_count("Resolved")).to_have_text("1")
+    visit("reviews")
+    expect(main.get_by_text("Pending analysis", exact=True)).to_have_count(10)
+    expect(main).not_to_contain_text("Not enough information")
+    visit("analytics")
+    expect(main).to_contain_text("Analyzed reviews · 10")
+    expect(main.locator("dd").nth(2)).to_have_text("50%")
+    print("PASS partial failure, old board retained, stale rows excluded")
+
+    visit("board")
+    provider.fail_second = False
+    provider.calls.clear()
+    provider.ready.clear()
+    retry.click()
+    expect(main.get_by_role("button", name="Retrying…")).to_be_disabled()
+    visit("analytics")
+    expect(main).to_contain_text("Analyzed reviews · 10")
+    provider.ready.set()
+    expect(main).to_contain_text("Analyzed reviews · 20")
+    expect(main.locator("dd").nth(2)).to_have_text("35%")
+    assert provider.calls == [list(range(11, 21))]
+    visit("board")
+    expect(main).to_contain_text("Pending analysis · 0")
+    expect(retry).to_be_disabled()
+    analyze.click()
+    expect(main).to_contain_text("Analysis complete")
+    expect(card).to_have_count(1)
+    expect(column_count("Resolved")).to_have_text("1")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert main.evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert not errors, errors
+    print("PASS pending-only retry during navigation, refresh, dedup and mobile width")
+
+
+def main():
+    provider = Provider()
+    with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock, \
+            patch.object(database, "DB", Path(tmp) / "browser.db"), \
+            patch.dict(os.environ, GEMINI_API_KEY="offline-only"), \
+            patch.object(review_analyzer.genai, "Client") as factory:
+        factory.return_value.models.generate_content.side_effect = provider.respond
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("127.0.0.1", 8001))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+        worker = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        worker.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.05)
+            assert server.started, "Temporary server failed to start"
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(channel="chrome", headless=True)
+                try:
+                    exercise(browser.new_page(), provider)
+                finally:
+                    browser.close()
+        finally:
+            provider.ready.set()
+            server.should_exit = True
+            worker.join(timeout=10)
+
+
+if __name__ == "__main__":
+    main()
