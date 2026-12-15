@@ -28,5 +28,175 @@
     "app_version": "1.2",
     "country": "TR",
     "source": "synthetic"
+  },
+  {
+    "id": 4,
+    "rating": 2,
+    "title": "Settings crash",
+    "text": "The app shuts down when I open settings",
+    "date": "2026-12-02",
+    "app_version": "1.2",
+    "country": "US",
+    "source": "synthetic"
+  },
+  {
+    "id": 5,
+    "rating": 1,
+    "title": "App crash",
+    "text": "Cannot open settings without crashing",
+    "date": "2026-12-02",
+    "app_version": "1.2",
+    "country": "DE",
+    "source": "synthetic"
+  },
+  {
+    "id": 6,
+    "rating": 1,
+    "title": "Double payment",
+    "text": "I was charged twice for my subscription",
+    "date": "2026-12-02",
+    "app_version": "1.2",
+    "country": "TR",
+    "source": "synthetic"
+  },
+  {
+    "id": 7,
+    "rating": 1,
+    "title": "Billing problem",
+    "text": "My subscription payment was taken twice",
+    "date": "2026-12-03",
+    "app_version": "1.2",
+    "country": "US",
+    "source": "synthetic"
+  },
+  {
+    "id": 8,
+    "rating": 2,
+    "title": "Duplicate charge",
+    "text": "The app charged me twice for one subscription",
+    "date": "2026-12-03",
+    "app_version": "1.2",
+    "country": "GB",
+    "source": "synthetic"
+  },
+  {
+    "id": 9,
+    "rating": 1,
+    "title": "Payment error",
+    "text": "I received two charges for the same subscription",
+    "date": "2026-12-03",
+    "app_version": "1.2",
+    "country": "DE",
+    "source": "synthetic"
+  },
+  {
+    "id": 10,
+    "rating": 3,
+    "title": "Navigation",
+    "text": "The navigation menu is confusing",
+    "date": "2026-12-04",
+    "app_version": "1.2",
+    "country": "TR",
+    "source": "synthetic"
+  },
+  {
+    "id": 11,
+    "rating": 3,
+    "title": "Confusing menu",
+    "text": "It is difficult to find pages in the navigation menu",
+    "date": "2026-12-04",
+    "app_version": "1.2",
+    "country": "US",
+    "source": "synthetic"
+  },
+  {
+    "id": 12,
+    "rating": 3,
+    "title": "Navigation problem",
+    "text": "The navigation menu is hard to use",
+    "date": "2026-12-04",
+    "app_version": "1.2",
+    "country": "FR",
+    "source": "synthetic"
+  },
+  {
+    "id": 13,
+    "rating": 3,
+    "title": "Menu design",
+    "text": "Finding features through the navigation menu is difficult",
+    "date": "2026-12-05",
+    "app_version": "1.2",
+    "country": "GB",
+    "source": "synthetic"
+  },
+  {
+    "id": 14,
+    "rating": 5,
+    "title": "Dark mode",
+    "text": "Great app but please add dark mode",
+    "date": "2026-12-05",
+    "app_version": "1.2",
+    "country": "TR",
+    "source": "synthetic"
+  },
+  {
+    "id": 15,
+    "rating": 5,
+    "title": "Feature suggestion",
+    "text": "I love the app and would like a dark mode option",
+    "date": "2026-12-05",
+    "app_version": "1.2",
+    "country": "US",
+    "source": "synthetic"
+  },
+  {
+    "id": 16,
+    "rating": 4,
+    "title": "Night theme",
+    "text": "The app is great and a dark mode would make it even better",
+    "date": "2026-12-06",
+    "app_version": "1.2",
+    "country": "DE",
+    "source": "synthetic"
+  },
+  {
+    "id": 17,
+    "rating": 5,
+    "title": "Excellent app",
+    "text": "Everything works perfectly and I love this app",
+    "date": "2026-12-06",
+    "app_version": "1.2",
+    "country": "TR",
+    "source": "synthetic"
+  },
+  {
+    "id": 18,
+    "rating": 5,
+    "title": "Great experience",
+    "text": "Very useful application with no problems",
+    "date": "2026-12-06",
+    "app_version": "1.2",
+    "country": "FR",
+    "source": "synthetic"
+  },
+  {
+    "id": 19,
+    "rating": 2,
+    "title": "Login error",
+    "text": "The app shows an error when I try to log in",
+    "date": "2026-12-07",
+    "app_version": "1.2",
+    "country": "US",
+    "source": "synthetic"
+  },
+  {
+    "id": 20,
+    "rating": 2,
+    "title": "Notifications",
+    "text": "Push notifications do not arrive on my device",
+    "date": "2026-12-07",
+    "app_version": "1.2",
+    "country": "GB",
+    "source": "synthetic"
   }
 ]

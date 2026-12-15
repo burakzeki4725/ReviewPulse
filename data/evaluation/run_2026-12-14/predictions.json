@@ -1,0 +1,212 @@
+[
+  {
+    "review_id": 1001,
+    "category": "Crash/Bug",
+    "sentiment": "Negative",
+    "score": -0.8,
+    "root_cause": "App freezes when exporting long invoices to PDF."
+  },
+  {
+    "review_id": 1002,
+    "category": "Crash/Bug",
+    "sentiment": "Negative",
+    "score": -0.7,
+    "root_cause": "Downloaded maps fail to open while in airplane mode."
+  },
+  {
+    "review_id": 1003,
+    "category": "Crash/Bug",
+    "sentiment": "Negative",
+    "score": -0.9,
+    "root_cause": "Audio recording stops unexpectedly during use."
+  },
+  {
+    "review_id": 1004,
+    "category": "Crash/Bug",
+    "sentiment": "Positive",
+    "score": 0.6,
+    "root_cause": "Avatar resets to previous state after app restart."
+  },
+  {
+    "review_id": 1005,
+    "category": "Crash/Bug",
+    "sentiment": "Negative",
+    "score": -0.7,
+    "root_cause": "Photo uploads stall at 99 percent on Wi-Fi connection."
+  },
+  {
+    "review_id": 1006,
+    "category": "Crash/Bug",
+    "sentiment": "Negative",
+    "score": -0.8,
+    "root_cause": "Not enough information"
+  },
+  {
+    "review_id": 1007,
+    "category": "UX/UI",
+    "sentiment": "Negative",
+    "score": -0.6,
+    "root_cause": "Poor color contrast between gray subtitle text and white background."
+  },
+  {
+    "review_id": 1008,
+    "category": "UX/UI",
+    "sentiment": "Negative",
+    "score": -0.7,
+    "root_cause": "Clear cart button is positioned too close to the checkout button."
+  },
+  {
+    "review_id": 1009,
+    "category": "UX/UI",
+    "sentiment": "Negative",
+    "score": -0.5,
+    "root_cause": "Small arrow buttons in month selector make touch targets too small."
+  },
+  {
+    "review_id": 1010,
+    "category": "UX/UI",
+    "sentiment": "Negative",
+    "score": -0.7,
+    "root_cause": "Toolbar buttons lack descriptive accessibility labels for screen readers."
+  },
+  {
+    "review_id": 1011,
+    "category": "UX/UI",
+    "sentiment": "Negative",
+    "score": -0.7,
+    "root_cause": "Excessive banners require scrolling to view account balance."
+  },
+  {
+    "review_id": 1012,
+    "category": "UX/UI",
+    "sentiment": "Negative",
+    "score": -0.6,
+    "root_cause": "Not enough information"
+  },
+  {
+    "review_id": 1013,
+    "category": "Billing/Subscription",
+    "sentiment": "Negative",
+    "score": -0.8,
+    "root_cause": "Premium tools remain locked after payment."
+  },
+  {
+    "review_id": 1014,
+    "category": "Billing/Subscription",
+    "sentiment": "Negative",
+    "score": -0.8,
+    "root_cause": "User was charged despite canceling subscription before trial ended."
+  },
+  {
+    "review_id": 1015,
+    "category": "Billing/Subscription",
+    "sentiment": "Negative",
+    "score": -0.7,
+    "root_cause": "Annual renewal price differs from checkout confirmation amount."
+  },
+  {
+    "review_id": 1016,
+    "category": "Billing/Subscription",
+    "sentiment": "Negative",
+    "score": -0.8,
+    "root_cause": "Approved refund has not been credited to card."
+  },
+  {
+    "review_id": 1017,
+    "category": "Billing/Subscription",
+    "sentiment": "Negative",
+    "score": -0.7,
+    "root_cause": "Family plan invitation requires additional payment to join."
+  },
+  {
+    "review_id": 1018,
+    "category": "Billing/Subscription",
+    "sentiment": "Negative",
+    "score": -0.6,
+    "root_cause": "Not enough information"
+  },
+  {
+    "review_id": 1019,
+    "category": "Feature Request",
+    "sentiment": "Positive",
+    "score": 0.8,
+    "root_cause": "User requests ability to export journal entries to Markdown format."
+  },
+  {
+    "review_id": 1020,
+    "category": "Feature Request",
+    "sentiment": "Neutral",
+    "score": 0.0,
+    "root_cause": "User requests an option to mute individual group chats."
+  },
+  {
+    "review_id": 1021,
+    "category": "Feature Request",
+    "sentiment": "Positive",
+    "score": 0.8,
+    "root_cause": "User requests a home screen counter widget."
+  },
+  {
+    "review_id": 1022,
+    "category": "Feature Request",
+    "sentiment": "Negative",
+    "score": -0.6,
+    "root_cause": "User requests scheduled message sending."
+  },
+  {
+    "review_id": 1023,
+    "category": "Feature Request",
+    "sentiment": "Neutral",
+    "score": 0.0,
+    "root_cause": "User requests a left-handed drawing layout."
+  },
+  {
+    "review_id": 1024,
+    "category": "Feature Request",
+    "sentiment": "Neutral",
+    "score": 0.0,
+    "root_cause": "User requests sorting books by publication year."
+  },
+  {
+    "review_id": 1025,
+    "category": "Other",
+    "sentiment": "Positive",
+    "score": 0.9,
+    "root_cause": "No issue reported"
+  },
+  {
+    "review_id": 1026,
+    "category": "Other",
+    "sentiment": "Neutral",
+    "score": 0.0,
+    "root_cause": "No issue reported"
+  },
+  {
+    "review_id": 1027,
+    "category": "Crash/Bug",
+    "sentiment": "Negative",
+    "score": -0.9,
+    "root_cause": "Not enough information"
+  },
+  {
+    "review_id": 1028,
+    "category": "Other",
+    "sentiment": "Neutral",
+    "score": 0.0,
+    "root_cause": "No issue reported"
+  },
+  {
+    "review_id": 1029,
+    "category": "Other",
+    "sentiment": "Positive",
+    "score": 0.9,
+    "root_cause": "No issue reported"
+  },
+  {
+    "review_id": 1030,
+    "category": "Other",
+    "sentiment": "Negative",
+    "score": -0.8,
+    "root_cause": "Not enough information"
+  }
+]
