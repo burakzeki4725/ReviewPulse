@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { moveTask } from '@/lib/api';
+import TaskDetailDialog from '@/components/board/task-detail-dialog';
 import { CATEGORIES, PRIORITIES, STATUSES, type Category, type Priority, type Status, type Task } from '@/lib/types';
 
 const statusStyle: Record<Status, string> = {
@@ -30,11 +31,17 @@ type Props = {
   tasks: Task[];
   onTasksChange: (updater: (old: Task[]) => Task[]) => void;
   onOpenTask?: (task: Task) => void;
+  /** Locks dragging, e.g. while an analysis run is rewriting tasks. */
+  disabled?: boolean;
 };
 
-export default function KanbanBoard({ tasks, onTasksChange, onOpenTask }: Props) {
+export default function KanbanBoard({ tasks, onTasksChange, onOpenTask, disabled = false }: Props) {
   const [category, setCategory] = useState<Category | 'All'>('All');
   const [priority, setPriority] = useState<Priority | 'All'>('All');
+  // Step 3: the board opens the task detail itself unless the page passes its own handler.
+  const [openId, setOpenId] = useState<number | null>(null);
+  const openTask = onOpenTask ?? ((t: Task) => setOpenId(t.id));
+  const selected = tasks.find((t) => t.id === openId) ?? null;
 
   const visible = useMemo(
     () =>
@@ -90,16 +97,29 @@ export default function KanbanBoard({ tasks, onTasksChange, onOpenTask }: Props)
               key={status}
               status={status}
               tasks={visible.filter((t) => t.status === status)}
-              onOpenTask={onOpenTask}
+              onOpenTask={openTask}
+              disabled={disabled}
             />
           ))}
         </div>
       </DragDropContext>
+
+      <TaskDetailDialog task={selected} onOpenChange={(open) => !open && setOpenId(null)} />
     </div>
   );
 }
 
-function TaskColumn({ status, tasks, onOpenTask }: { status: Status; tasks: Task[]; onOpenTask?: (t: Task) => void }) {
+function TaskColumn({
+  status,
+  tasks,
+  onOpenTask,
+  disabled,
+}: {
+  status: Status;
+  tasks: Task[];
+  onOpenTask?: (t: Task) => void;
+  disabled: boolean;
+}) {
   return (
     <section className="space-y-3">
       <div className="flex items-center gap-2">
@@ -121,7 +141,7 @@ function TaskColumn({ status, tasks, onOpenTask }: { status: Status; tasks: Task
           >
             <div className="space-y-3">
               {tasks.map((task, index) => (
-                <TaskCard key={task.id} task={task} index={index} onOpen={onOpenTask} />
+                <TaskCard key={task.id} task={task} index={index} onOpen={onOpenTask} disabled={disabled} />
               ))}
             </div>
             {provided.placeholder}
@@ -135,19 +155,34 @@ function TaskColumn({ status, tasks, onOpenTask }: { status: Status; tasks: Task
   );
 }
 
-function TaskCard({ task, index, onOpen }: { task: Task; index: number; onOpen?: (t: Task) => void }) {
+function TaskCard({
+  task,
+  index,
+  onOpen,
+  disabled,
+}: {
+  task: Task;
+  index: number;
+  onOpen?: (t: Task) => void;
+  disabled: boolean;
+}) {
   const overdue = task.due_date !== null && task.status !== 'Resolved' && new Date(task.due_date) < new Date(new Date().toDateString());
 
   return (
-    <Draggable draggableId={String(task.id)} index={index}>
+    <Draggable draggableId={String(task.id)} index={index} isDragDisabled={disabled}>
       {(provided, snapshot) => (
         <Card
           ref={provided.innerRef}
           {...provided.draggableProps}
           {...provided.dragHandleProps}
           onClick={() => onOpen?.(task)}
+          onKeyDown={(e) => {
+            // Space is the drag key; Enter opens the detail.
+            if (e.key === 'Enter') onOpen?.(task);
+          }}
           className={cn(
-            'cursor-grab gap-2 py-4 transition-shadow active:cursor-grabbing',
+            'gap-2 py-4 transition-shadow',
+            disabled ? 'cursor-not-allowed opacity-70' : 'cursor-grab active:cursor-grabbing',
             snapshot.isDragging ? 'rotate-1 shadow-lg ring-2 ring-primary/50' : 'hover:shadow-md',
             task.priority === 'Critical' && 'border-l-4 border-l-red-500',
           )}
@@ -155,7 +190,7 @@ function TaskCard({ task, index, onOpen }: { task: Task; index: number; onOpen?:
         >
           <CardHeader className="px-4">
             <div className="flex items-start justify-between gap-2">
-              <h3 className="line-clamp-2 text-sm font-semibold leading-tight">{task.title}</h3>
+              <h3 className="line-clamp-2 break-words text-sm font-semibold leading-tight">{task.title}</h3>
               <Badge className={cn('shrink-0 border-transparent text-xs', priorityStyle[task.priority])}>{task.priority}</Badge>
             </div>
           </CardHeader>
