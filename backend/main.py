@@ -1,88 +1,117 @@
-"""Local, synchronous demo API for project 1."""
-import json
 from contextlib import asynccontextmanager
-from pathlib import Path
-
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session, selectinload
 
-from . import database
-from .schemas import Analysis, AnalysisSummary, PendingState, Review, Task, TaskMove
-from .services.pending import AnalysisConflict, pending_ids, run_project_analysis
-
-DATA = Path(__file__).resolve().parents[1] / "data"
+from .database import get_db, get_session_local, init_db
+from .models import Cluster, Project, Review as ReviewModel, Task as TaskModel
+from .schemas import ProjectCreate, ProjectOut, Review, Task, TaskCreate, TaskMove
+from .seed import seed_demo_data
 
 
 @asynccontextmanager
-async def lifespan(app):
-    database.init_db()
+async def lifespan(app: FastAPI):
+    init_db()
+    SessionLocal = get_session_local()
+    with SessionLocal() as db:
+        seed_demo_data(db)
     yield
 
 
-app = FastAPI(title="ReviewPulse — local demo", lifespan=lifespan)
+app = FastAPI(title='ReviewPulse API', version='0.2.0', lifespan=lifespan)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        f"http://{host}:{port}"
-        for host in ("localhost", "127.0.0.1")
-        for port in (3000, 3001)
-    ],
-    allow_methods=["GET", "POST", "PATCH"],
-    allow_headers=["Content-Type"],
+    allow_origins=['http://localhost:3000', 'http://127.0.0.1:3000'],
+    allow_methods=['GET', 'POST', 'PATCH', 'DELETE'],
+    allow_headers=['*'],
 )
 
 
-@app.get("/health")
+@app.get('/health')
 def health():
-    return {"status": "ok", "mode": "demo"}
+    return {'status': 'ok', 'mode': 'demo'}
 
 
-@app.get("/api/projects/1/reviews", response_model=list[Review])
-def reviews():
-    return json.loads((DATA / "sample_reviews.json").read_text(encoding="utf-8"))
+# --- Projects ---
+
+@app.get('/api/projects', response_model=list[ProjectOut])
+def list_projects(db: Session = Depends(get_db)):
+    return db.query(Project).order_by(Project.id).all()
 
 
-@app.get("/api/projects/1/tasks", response_model=list[Task])
-def tasks():
-    return database.get_tasks()
+@app.post('/api/projects', response_model=ProjectOut, status_code=201)
+def create_project(body: ProjectCreate, db: Session = Depends(get_db)):
+    project = Project(name=body.name, app_id=body.app_id, auto_import=body.auto_import)
+    db.add(project)
+    db.commit()
+    db.refresh(project)
+    return project
 
 
-@app.patch("/api/projects/1/tasks/{task_id}/status", response_model=Task)
-def move(task_id: int, body: TaskMove):
-    task = database.move_task(task_id, body.status)
-    if task is None:
-        raise HTTPException(404, "Task not found")
+# --- Reviews ---
+
+@app.get('/api/projects/{project_id}/reviews', response_model=list[Review])
+def list_reviews(project_id: int, db: Session = Depends(get_db)):
+    project = db.query(Project).filter_by(id=project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail='Project not found')
+    return (
+        db.query(ReviewModel)
+        .filter_by(project_id=project_id)
+        .order_by(ReviewModel.id)
+        .all()
+    )
+
+
+# --- Tasks & Kanban Board ---
+
+@app.get('/api/projects/{project_id}/tasks', response_model=list[Task])
+def list_tasks(project_id: int, db: Session = Depends(get_db)):
+    project = db.query(Project).filter_by(id=project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail='Project not found')
+    return (
+        db.query(TaskModel)
+        .options(selectinload(TaskModel.cluster).selectinload(Cluster.reviews))
+        .filter_by(project_id=project_id)
+        .order_by(TaskModel.id)
+        .all()
+    )
+
+
+@app.post('/api/projects/{project_id}/tasks', response_model=Task, status_code=201)
+def create_task(project_id: int, body: TaskCreate, db: Session = Depends(get_db)):
+    project = db.query(Project).filter_by(id=project_id).first()
+    if not project:
+        raise HTTPException(status_code=404, detail='Project not found')
+    task = TaskModel(
+        project_id=project_id,
+        title=body.title,
+        description=body.description,
+        category=body.category,
+        priority=body.priority,
+        status=body.status,
+        assignee_id=body.assignee_id,
+        due_date=body.due_date,
+    )
+    db.add(task)
+    db.commit()
+    db.refresh(task)
     return task
 
 
-@app.get("/api/projects/1/analyses", response_model=list[Analysis])
-def analyses():
-    return database.get_saved_analyses()
-
-
-@app.get("/api/projects/1/analyses/pending", response_model=PendingState)
-def list_pending():
-    ids = pending_ids()
-    return {"status": "Pending analysis" if ids else "idle", "pending_review_ids": ids}
-
-
-@app.post("/api/projects/1/analyses/retry", response_model=AnalysisSummary | PendingState)
-def retry_pending():
-    return _analyze(retry_only=True)
-
-
-@app.post("/api/projects/1/analyze", response_model=AnalysisSummary)
-def analyze_project():
-    return _analyze(retry_only=False)
-
-
-def _analyze(*, retry_only: bool):
-    project_reviews = [Review.model_validate(item) for item in reviews()]
-    try:
-        return run_project_analysis(project_reviews, retry_only=retry_only)
-    except (AnalysisConflict, database.ClusterConflict) as error:
-        raise HTTPException(409, str(error)) from None
-    except RuntimeError:
-        raise HTTPException(
-            503, "AI analysis is temporarily unavailable. Check backend configuration and pending reviews."
-        ) from None
+@app.patch('/api/projects/{project_id}/tasks/{task_id}/status', response_model=Task)
+def move_task(project_id: int, task_id: int, body: TaskMove, db: Session = Depends(get_db)):
+    task = (
+        db.query(TaskModel)
+        .options(selectinload(TaskModel.cluster).selectinload(Cluster.reviews))
+        .filter_by(id=task_id, project_id=project_id)
+        .first()
+    )
+    if not task:
+        raise HTTPException(status_code=404, detail='Task not found')
+    task.status = body.status
+    db.commit()
+    db.refresh(task)
+    return task
