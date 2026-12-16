@@ -1,4 +1,4 @@
-import hashlib
+import os
 import json
 from pathlib import Path
 from sqlalchemy.orm import Session
@@ -13,11 +13,16 @@ def seed_demo_data(db: Session) -> None:
     # 1. Demo PM user
     demo_user = db.query(User).filter_by(email='pm@reviewpulse.local').first()
     if not demo_user:
+        from .auth import hash_password
+        from .schemas import UserCreate
+        password = os.getenv("REVIEWPULSE_DEMO_PASSWORD")
+        if password:
+            UserCreate(email="pm@reviewpulse.local", password=password)
         demo_user = User(
             email='pm@reviewpulse.local',
-            password_hash='demo_not_for_production',
+            password_hash=hash_password(password) if password else '!',
             active=True,
-            is_admin=True,
+            is_admin=False,
         )
         db.add(demo_user)
         db.flush()
@@ -42,17 +47,6 @@ def seed_demo_data(db: Session) -> None:
     if not membership:
         db.add(ProjectMember(user_id=demo_user.id, project_id=project.id, role='Owner'))
 
-    # 3. Demo Cluster linking the 3 settings-crash sample reviews
-    cluster = db.query(Cluster).filter_by(id=1).first()
-    if not cluster:
-        cluster = Cluster(
-            id=1,
-            project_id=project.id,
-            title='Settings screen crash on startup',
-        )
-        db.add(cluster)
-        db.flush()
-
     # 4. Sample Reviews
     reviews_path = DATA_DIR / 'sample_reviews.json'
     if reviews_path.exists():
@@ -68,7 +62,7 @@ def seed_demo_data(db: Session) -> None:
                     Review(
                         id=item['id'],
                         project_id=project.id,
-                        cluster_id=cluster.id,
+                        cluster_id=None,
                         external_id=ext_id,
                         rating=item['rating'],
                         title=item.get('title', ''),
@@ -82,12 +76,22 @@ def seed_demo_data(db: Session) -> None:
                 )
         db.flush()
 
-    # 5. Sample Tasks
+    db.flush()
+    # Only reviews explicitly listed on a sample card belong to its cluster.
     tasks_path = DATA_DIR / 'sample_tasks.json'
     if tasks_path.exists():
         for item in json.loads(tasks_path.read_text(encoding='utf-8')):
             exists = db.query(Task).filter_by(id=item['id']).first()
             if not exists:
+                cluster = None
+                if ids := item.get("review_ids"):
+                    reviews = db.query(Review).filter_by(project_id=project.id).filter(
+                        Review.id.in_(ids)).all()
+                    if len(reviews) != len(ids) or any(r.cluster_id for r in reviews):
+                        raise ValueError("Invalid or overlapping seed links")
+                    cluster = Cluster(project_id=project.id, title=item["title"], reviews=reviews)
+                    db.add(cluster)
+                    db.flush()
                 db.add(
                     Task(
                         id=item['id'],

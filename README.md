@@ -1,3 +1,5 @@
+> **D4 integration update · 16 December 2026.** Use the [current validation and sign-in guide](tests/d4/README.md). The earlier snapshot below predates the fixes.
+
 # 🚀 ReviewPulse
 
 **An Autonomous AI Assistant for App Store Review Analysis & Task Assignment**

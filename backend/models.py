@@ -89,11 +89,16 @@ class Cluster(Base):
 
     project: Mapped['Project'] = relationship(back_populates='clusters')
     reviews: Mapped[list['Review']] = relationship(back_populates='cluster')
+    sources: Mapped[list['ClusterSource']] = relationship(
+        order_by='ClusterSource.position', cascade='all, delete-orphan', passive_deletes=True
+    )
     task: Mapped['Task | None'] = relationship(back_populates='cluster', uselist=False)
 
     @property
     def review_ids(self) -> list[int]:
-        return [r.id for r in self.reviews]
+        if self.sources:
+            return [link.review_id for link in self.sources]
+        return sorted(r.id for r in self.reviews if r.project_id == self.project_id)
 
 
 class Review(Base):
@@ -209,7 +214,7 @@ class Task(Base):
     def review_ids(self) -> list[int]:
         if self.cluster is None:
             return []
-        return [r.id for r in self.cluster.reviews]
+        return self.cluster.review_ids if self.cluster.project_id == self.project_id else []
 
     @property
     def is_overdue(self) -> bool:
@@ -220,3 +225,24 @@ class Task(Base):
             return due < dt_date.today()
         except ValueError:
             return False
+
+
+class PendingAnalysis(Base):
+    __tablename__ = 'pending_analysis'
+    review_id: Mapped[int] = mapped_column(ForeignKey('reviews.id', ondelete='CASCADE'), primary_key=True)
+    snapshot: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class ClusterSource(Base):
+    """Ordered evidence for a task, even after a review joins a later cluster."""
+    __tablename__ = 'cluster_sources'
+    cluster_id: Mapped[int] = mapped_column(ForeignKey('clusters.id', ondelete='CASCADE'), primary_key=True)
+    review_id: Mapped[int] = mapped_column(ForeignKey('reviews.id', ondelete='CASCADE'), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class LoginGuard(Base):
+    __tablename__ = 'login_guard'
+    user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    blocked_until: Mapped[int] = mapped_column(Integer, default=0)

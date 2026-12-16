@@ -1,6 +1,6 @@
 import re
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
 
 Category = Literal['Crash/Bug', 'UX/UI', 'Billing/Subscription', 'Feature Request', 'Other']
 Status = Literal['To Do', 'In Progress', 'Resolved']
@@ -14,7 +14,7 @@ MemberRole = Literal['Owner', 'Developer']
 
 class UserCreate(BaseModel):
     email: str = Field(min_length=5, max_length=255)
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=8, max_length=72, repr=False)
 
     @field_validator('email')
     @classmethod
@@ -27,6 +27,8 @@ class UserCreate(BaseModel):
     @field_validator('password')
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
+        if len(v.encode()) > 72:
+            raise ValueError("Password must fit in 72 UTF-8 bytes")
         # SRS NFR-11: at least 8 chars, at least one letter and one digit
         if not re.search(r'[A-Za-z]', v) or not re.search(r'\d', v):
             raise ValueError('Password must contain at least one letter and one digit')
@@ -34,8 +36,15 @@ class UserCreate(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(max_length=255)
+    password: str = Field(max_length=72, repr=False)
+
+    @field_validator("password")
+    @classmethod
+    def check_length(cls, v):
+        if len(v.encode()) > 72:
+            raise ValueError("Password must fit in 72 UTF-8 bytes")
+        return v
 
 
 class TokenResponse(BaseModel):
@@ -112,6 +121,15 @@ class Review(BaseModel):
     country: str = ''
     source: str = 'sample'
     status: ReviewStatus = 'Imported'
+    # Import-only metadata for redaction. Never serialize it to clients.
+    reviewer_nickname: str | None = Field(
+        default=None,
+        exclude=True,
+        repr=False,
+        validation_alias=AliasChoices(
+            "reviewer_nickname", "nickname", "userName"
+        ),
+    )
 
 
 class Analysis(BaseModel):
@@ -142,6 +160,16 @@ class ClusterOut(BaseModel):
 
 
 class TaskCreate(BaseModel):
+    review_ids: list[int] = Field(default_factory=list, strict=True)
+
+    @field_validator("review_ids", mode="before")
+    @classmethod
+    def validate_links(cls, ids):
+        if (not isinstance(ids, list) or any(type(i) is not int or i <= 0 for i in ids)
+                or len(set(ids)) != len(ids)):
+            raise ValueError("Distinct positive review IDs required")
+        return ids
+
     title: str = Field(min_length=1, max_length=200)
     description: str = ''
     category: Category = 'Other'
@@ -180,3 +208,19 @@ class Task(BaseModel):
 
 class TaskMove(BaseModel):
     status: Status
+
+
+class PendingState(BaseModel):
+    status: Literal["Pending analysis", "idle"]
+    pending_review_ids: list[int]
+
+
+class AnalysisSummary(BaseModel):
+    status: Literal["success"]
+    total_reviews: int
+    total_analyses: int
+    total_clusters: int
+    total_tasks: int
+    analyses: list[Analysis]
+    clusters: list[list[int]]
+    tasks: list[Task]

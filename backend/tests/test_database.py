@@ -1,3 +1,5 @@
+import json
+from backend import seed
 import pytest
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
@@ -30,6 +32,13 @@ def test_pydantic_schemas_validation():
 
 def test_relational_constraints_and_cascades(tmp_path, monkeypatch):
     monkeypatch.setattr(database, 'DB', tmp_path / 'rel_test.db')
+    # Reproduce the original three-review cascade case in a private fixture.
+    rows = json.loads((seed.DATA_DIR / "sample_reviews.json").read_text())
+    (tmp_path / "sample_reviews.json").write_text(json.dumps(rows[:3]))
+    (tmp_path / "sample_tasks.json").write_text(json.dumps([dict(
+        id=1, title="Settings crash", category="Crash/Bug", priority="Critical",
+        review_ids=[1, 2, 3])]))
+    monkeypatch.setattr(seed, "DATA_DIR", tmp_path)
     database.init_db()
     SessionLocal = database.get_session_local()
 
@@ -69,3 +78,18 @@ def test_relational_constraints_and_cascades(tmp_path, monkeypatch):
         assert db.query(ReviewModel).count() == 0
         assert db.query(Cluster).count() == 0
         assert db.query(ProjectMember).count() == 0
+
+
+def test_current_demo_seed_is_exact_and_idempotent():
+    expected = json.loads((seed.DATA_DIR / "sample_reviews.json").read_text())
+    assert [r["id"] for r in expected] == list(range(1, 21))
+    assert json.loads((seed.DATA_DIR / "sample_tasks.json").read_text()) == []
+    database.init_db()
+    with database.get_session_local()() as db:
+        seed_demo_data(db)
+        seed_demo_data(db)
+        rows = db.query(ReviewModel).order_by(ReviewModel.id).all()
+        assert [{key: getattr(row, key) for key in expected[0]} for row in rows] == expected
+        assert all(row.project_id == 1 and row.cluster_id is None for row in rows)
+        assert db.query(TaskModel).count() == db.query(Cluster).count() == 0
+        assert db.query(ProjectMember).count() == 1

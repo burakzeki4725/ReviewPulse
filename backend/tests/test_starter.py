@@ -1,6 +1,7 @@
 import csv
 
 from fastapi.testclient import TestClient
+from backend.tests.fixtures_d4 import owner_headers
 
 from backend.main import app, DATA
 from backend.services import pipeline
@@ -11,7 +12,7 @@ BASE = "/api/projects/1"
 
 def test_demo(monkeypatch):
     monkeypatch.setattr(pipeline, "analyze_reviews", mock_analyze_reviews)
-    with TestClient(app) as client:
+    with TestClient(app, headers=owner_headers()) as client:
         assert client.get("/health").json() == {"status": "ok", "mode": "demo"}
         reviews = client.get(f"{BASE}/reviews").json()
         assert [r["id"] for r in reviews] == list(range(1, 21))
@@ -35,5 +36,5 @@ def test_demo(monkeypatch):
         assert client.patch(f"{BASE}/tasks/999/status", json={"status": "To Do"}).status_code == 404
 
     # A new application lifespan must preserve the board without seeding a card.
-    with TestClient(app) as client:
+    with TestClient(app, headers=owner_headers()) as client:
         assert client.get(f"{BASE}/tasks").json() == [dict(task, status="Resolved")]
