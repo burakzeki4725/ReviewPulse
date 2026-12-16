@@ -1,5 +1,7 @@
+from backend.tests.fixtures_d4 import prepare_board
 import pytest
 from fastapi.testclient import TestClient
+from backend.tests.fixtures_d4 import owner_headers
 
 from backend import database
 from backend.main import app
@@ -20,7 +22,7 @@ def test_browser_preflight(path, method, origin):
         res = client.options(f"{BASE}/{path}", headers={
             "Origin": origin,
             "Access-Control-Request-Method": method,
-            "Access-Control-Request-Headers": "content-type",
+            "Access-Control-Request-Headers": "content-type,authorization",
         })
         assert res.status_code == 200
         assert res.headers["access-control-allow-origin"] == origin
@@ -45,7 +47,7 @@ def test_ambiguous_retry_keeps_queue_results_and_cards(monkeypatch):
         template = mock_analyze_reviews(items)[0]
         return [template.model_copy(update={"review_id": r.id}) for r in items]
 
-    with TestClient(app) as client:
+    with TestClient(app, headers=owner_headers()) as client:
         cards = database.save_generated_tasks([
             Task(id=0, category="Crash/Bug", title="Crash", priority="Critical", review_ids=ids)
             for ids in ([1, 2, 3], [4, 5, 6])
@@ -70,10 +72,10 @@ def test_retry_after_restart_only_calls_missing_ids(monkeypatch):
         return mock_analyze_reviews(items)
 
     monkeypatch.setattr(pipeline, "analyze_reviews", partial)
-    with TestClient(app) as client:
+    with TestClient(app, headers=owner_headers()) as client:
         assert client.post(f"{BASE}/analyze").status_code == 503
     monkeypatch.setattr(pending, "analyze_reviews", recovered)
-    with TestClient(app) as client:
+    with TestClient(app, headers=owner_headers()) as client:
         assert len(client.get(f"{BASE}/analyses").json()) == 10
         assert client.get(f"{BASE}/tasks").json() == []
         result = client.post(f"{BASE}/analyses/retry").json()
@@ -84,7 +86,7 @@ def test_retry_after_restart_only_calls_missing_ids(monkeypatch):
 
 
 def test_matching_task_takes_precedence_over_subset():
-    database.init_db()
+    prepare_board()
     larger = Task(id=1, category="UX/UI", title="Layout", priority="Low",
                   review_ids=[1, 2, 3, 4], status="Resolved")
     subset = larger.model_copy(update={"review_ids": [1, 2, 3], "status": "To Do"})
@@ -103,7 +105,7 @@ def test_empty_groups_never_seed_tasks(monkeypatch):
         ]
 
     monkeypatch.setattr(pipeline, "analyze_reviews", no_evidence)
-    with TestClient(app) as client:
+    with TestClient(app, headers=owner_headers()) as client:
         result = client.post(f"{BASE}/analyze", headers={"Origin": "http://localhost:3001"})
         assert result.headers["access-control-allow-origin"] == "http://localhost:3001"
         assert result.json()["total_analyses"] == 20

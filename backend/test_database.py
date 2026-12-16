@@ -1,3 +1,4 @@
+from backend.tests.fixtures_d4 import prepare_board
 import tempfile
 from pathlib import Path
 
@@ -16,7 +17,7 @@ def test_database():
         try:
 
             # Test 1: Initialize database
-            database.init_db()
+            prepare_board()
 
             print("TEST 1 PASSED: Database initialized")
 
@@ -76,12 +77,7 @@ def test_database():
             # Test 5: Prevent duplicate tasks
             database.save_generated_tasks([task])
 
-            with database.connection() as db:
-
-                count = db.execute(
-                    "SELECT COUNT(*) FROM demo_tasks"
-                ).fetchone()[0]
-
+            count = len(database.get_tasks())
             assert count == 1
 
             print("TEST 5 PASSED: Duplicate prevented")
@@ -106,22 +102,9 @@ def test_database():
             print("TEST 6 PASSED: Unique task ID assigned")
 
             # Test 7: Preserve task status
-            with database.connection() as db:
-
-                row = db.execute(
-                    "SELECT payload FROM demo_tasks WHERE id=1"
-                ).fetchone()
-
-                existing_task = Task.model_validate_json(
-                    row["payload"]
-                )
-
-                existing_task.status = "In Progress"
-
-                db.execute(
-                    "UPDATE demo_tasks SET payload=? WHERE id=1",
-                    (existing_task.model_dump_json(),)
-                )
+            from backend.models import Task as Card
+            with database.get_session_local().begin() as db:
+                db.get(Card, 1).status = "In Progress"
 
             saved_tasks = database.save_generated_tasks(
                 [task]

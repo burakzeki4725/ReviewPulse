@@ -1,157 +1,188 @@
-"""Temporary SQLite adapter for a single demo project."""
 import os
-import sqlite3
-from contextlib import contextmanager
+from functools import lru_cache
+from sqlalchemy import delete, select, update
+from sqlalchemy.orm import selectinload
+from sqlalchemy.pool import NullPool
+
+from .schemas import Analysis, Task
 from pathlib import Path
+from typing import Generator
+from sqlalchemy import create_engine, event
+from sqlalchemy.engine import Engine
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-from .schemas import Analysis, Status, Task
+# Default SQLite path (also monkeypatched in tests via database.DB)
+DB = Path(os.getenv('REVIEWPULSE_DB', str(Path(__file__).with_name('reviewpulse.db'))))
 
-DB = Path(os.getenv("REVIEWPULSE_DB", str(Path(__file__).with_name("reviewpulse.db"))))
+
+class Base(DeclarativeBase):
+    pass
 
 
-@contextmanager
-def connection():
-    db = sqlite3.connect(DB)
-    db.row_factory = sqlite3.Row
+@event.listens_for(Engine, 'connect')
+def _set_sqlite_pragma(dbapi_connection, connection_record):
+    """Ensure SQLite enforces ON DELETE CASCADE / SET NULL foreign key rules."""
+    module_name = getattr(type(dbapi_connection), '__module__', '')
+    if 'sqlite3' in module_name:
+        cursor = dbapi_connection.cursor()
+        cursor.execute('PRAGMA foreign_keys=ON')
+        cursor.close()
+
+
+def get_database_url() -> str:
+    """Use DATABASE_URL (e.g. PostgreSQL in production) or local SQLite DB path."""
+    env_url = os.getenv('DATABASE_URL')
+    if env_url:
+        return env_url
+    return f'sqlite:///{Path(DB).as_posix()}'
+
+
+def get_engine() -> Engine:
+    return _engine(get_database_url())
+
+
+@lru_cache(maxsize=8)
+def _engine(url):
+    connect_args = {'check_same_thread': False} if url.startswith('sqlite') else {}
+    return create_engine(url, connect_args=connect_args, future=True, **({"poolclass": NullPool} if url.startswith("sqlite:///") and not url.endswith(":memory:") else {}))
+
+
+def get_session_local():
+    return sessionmaker(bind=get_engine(), autoflush=False, autocommit=False, expire_on_commit=False)
+
+
+def get_db() -> Generator[Session, None, None]:
+    SessionLocal = get_session_local()
+    db = SessionLocal()
     try:
-        with db:
-            yield db
+        yield db
     finally:
         db.close()
 
 
-def init_db():
-    with connection() as db:
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS demo_tasks (
-                id INTEGER PRIMARY KEY, payload TEXT NOT NULL
-            )
-        """)
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS review_analyses (
-                review_id INTEGER PRIMARY KEY, payload TEXT NOT NULL
-            )
-        """)
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS pending_analysis (
-                review_id INTEGER PRIMARY KEY, snapshot TEXT NOT NULL
-            )
-        """)
-
-
-def save_analyses(analyses: list[Analysis]):
-    with connection() as db:
-        upsert_analyses(db, analyses)
-
-
-def upsert_analyses(db: sqlite3.Connection, analyses: list[Analysis]):
-    db.executemany("""
-        INSERT INTO review_analyses (review_id, payload) VALUES (?, ?)
-        ON CONFLICT(review_id) DO UPDATE SET payload = excluded.payload
-    """, [(a.review_id, a.model_dump_json()) for a in analyses])
-
-
-def get_saved_analyses() -> list[Analysis]:
-    with connection() as db:
-        return [
-            Analysis.model_validate_json(row["payload"])
-            for row in db.execute("SELECT payload FROM review_analyses ORDER BY review_id")
-        ]
+def init_db() -> None:
+    """Create all relational tables defined in backend.models."""
+    from . import models  # noqa: F401
+    engine = get_engine()
+    Base.metadata.create_all(bind=engine)
 
 
 class ClusterConflict(ValueError):
-    """Multiple existing cards would need an explicit merge decision."""
+    """Reject ambiguous merges without partially publishing the snapshot."""
 
 
-def get_pending_rows():
-    with connection() as db:
-        return db.execute(
-            "SELECT review_id, snapshot FROM pending_analysis ORDER BY review_id"
-        ).fetchall()
+def get_saved_analyses(project_id=1):
+    from .models import AnalysisResult, Review
+    with get_session_local()() as db:
+        rows = db.scalars(select(AnalysisResult).join(Review).where(
+            Review.project_id == project_id).order_by(AnalysisResult.review_id))
+        return [Analysis.model_validate(r).model_copy(update={"id": None}) for r in rows]
 
 
-def record_incomplete(completed: list[Analysis], failed_ids: list[int], snapshot: str):
-    with connection() as db:
-        db.execute("BEGIN IMMEDIATE")
-        upsert_analyses(db, completed)
-        db.execute("DELETE FROM pending_analysis")
-        db.executemany(
-            "INSERT INTO pending_analysis VALUES (?, ?)",
-            [(review_id, snapshot) for review_id in failed_ids],
-        )
+def _upsert_analyses(db, project_id, analyses):
+    from .models import Review, AnalysisResult
+    reviews = {r.id: r for r in db.scalars(select(Review).where(
+        Review.project_id == project_id, Review.id.in_([a.review_id for a in analyses])
+    ).options(selectinload(Review.analysis)))}
+    for a in analyses:
+        review = reviews[a.review_id]
+        if review.analysis is None:
+            review.analysis = AnalysisResult(review_id=review.id)
+        for key in ("category", "sentiment", "score", "root_cause"):
+            setattr(review.analysis, key, getattr(a, key))
+        review.status = "Analysed"
 
 
-def publish_analysis(analyses: list[Analysis], tasks: list[Task]) -> list[Task]:
-    """Publish the complete demo snapshot and acknowledge retries atomically."""
-    with connection() as db:
-        db.execute("BEGIN IMMEDIATE")
-        upsert_analyses(db, analyses)
-        saved = _upsert_tasks(db, tasks)
-        db.execute("DELETE FROM pending_analysis")
-        return saved
+def save_analyses(analyses, project_id=1):
+    with get_session_local().begin() as db:
+        _upsert_analyses(db, project_id, analyses)
 
 
-def _read_tasks(db: sqlite3.Connection) -> list[Task]:
-    return [
-        Task.model_validate_json(row["payload"])
-        for row in db.execute("SELECT payload FROM demo_tasks ORDER BY id")
-    ]
+def get_pending_rows(project_id=1):
+    from .models import Review, PendingAnalysis as Queue
+    with get_session_local()() as db:
+        return db.execute(select(Queue.review_id, Queue.snapshot).join(Review).where(
+            Review.project_id == project_id).order_by(Queue.review_id)).mappings().all()
 
 
-def get_tasks() -> list[Task]:
-    with connection() as db:
-        return _read_tasks(db)
+def _clear_pending(db, project_id):
+    from .models import Review, PendingAnalysis as Queue
+    db.execute(delete(Queue).where(Queue.review_id.in_(
+        select(Review.id).where(Review.project_id == project_id))))
 
 
-def move_task(task_id: int, status: Status) -> Task | None:
-    with connection() as db:
-        db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT payload FROM demo_tasks WHERE id=?", (task_id,)).fetchone()
-        if not row:
-            return None
-        task = Task.model_validate_json(row["payload"])
-        task.status = status
-        db.execute("UPDATE demo_tasks SET payload=? WHERE id=?", (task.model_dump_json(), task_id))
-        return task
+def record_incomplete(completed, failed_ids, snapshot, project_id=1):
+    from .models import Review, PendingAnalysis
+    with get_session_local().begin() as db:
+        _upsert_analyses(db, project_id, completed)
+        _clear_pending(db, project_id)
+        changed = db.execute(update(Review).where(
+            Review.project_id == project_id, Review.id.in_(failed_ids)
+        ).values(status="Pending analysis"))
+        if changed.rowcount != len(failed_ids):
+            raise ValueError("Invalid pending review set")
+        db.add_all(PendingAnalysis(review_id=i, snapshot=snapshot) for i in failed_ids)
 
 
-def save_generated_tasks(tasks: list[Task]) -> list[Task]:
-    with connection() as db:
-        db.execute("BEGIN IMMEDIATE")
-        return _upsert_tasks(db, tasks)
+def _project_tasks(db, project_id):
+    from .models import Task as Card, Cluster
+    return db.scalars(select(Card).where(Card.project_id == project_id).options(
+        selectinload(Card.cluster).selectinload(Cluster.sources),
+        selectinload(Card.cluster).selectinload(Cluster.reviews)
+    ).order_by(Card.id)).all()
 
 
-def _upsert_tasks(db: sqlite3.Connection, tasks: list[Task]) -> list[Task]:
-    existing = {card.id: card for card in _read_tasks(db)}
-    next_id = max(existing, default=0) + 1
+def get_tasks(project_id=1):
+    with get_session_local()() as db:
+        return [Task.model_validate(t) for t in _project_tasks(db, project_id)]
+
+
+def _upsert_tasks(db, project_id, tasks):
+    from .models import Cluster, ClusterSource, Review, Task as Card
+    existing = _project_tasks(db, project_id)
     saved = []
     for task in tasks:
         ids = set(task.review_ids)
-        same_category = [card for card in existing.values() if card.category == task.category]
-        # Prefer exact matches, then an unambiguous expansion of a known cluster.
-        matches = [card for card in same_category if set(card.review_ids) == ids]
+        candidates = [c for c in existing if c.category == task.category and c.cluster_id]
+        matches = [c for c in candidates if set(c.review_ids) == ids]
         if not matches:
-            matches = [
-                card for card in same_category if card.review_ids and set(card.review_ids) < ids
-            ]
+            matches = [c for c in candidates if c.review_ids and set(c.review_ids) < ids]
         if len(matches) > 1:
             raise ClusterConflict("Multiple existing tasks match the generated cluster")
         if matches:
-            prior = matches[0]
-            card = task.model_copy(update={
-                "id": prior.id,
-                "status": prior.status,
-                "assignee_id": prior.assignee_id,
-                "due_date": prior.due_date,
-            })
+            card = matches[0]
         else:
-            card = task.model_copy(update={"id": next_id})
-            next_id += 1
-
-        db.execute("""
-            INSERT INTO demo_tasks (id, payload) VALUES (?, ?)
-            ON CONFLICT(id) DO UPDATE SET payload = excluded.payload
-        """, (card.id, card.model_dump_json()))
-        existing[card.id] = card
-        saved.append(card)
+            card = Card(project_id=project_id, status=task.status,
+                        assignee_id=task.assignee_id, due_date=task.due_date)
+            existing.append(card)
+            db.add(card)
+        card.title, card.description = task.title, task.description
+        card.category, card.priority = task.category, task.priority
+        if ids:
+            reviews = db.scalars(select(Review).where(
+                Review.project_id == project_id, Review.id.in_(ids))).all()
+            if len(reviews) != len(task.review_ids):
+                raise ClusterConflict("Unknown, duplicate or out-of-project review")
+            if card.cluster is None:
+                card.cluster = Cluster(project_id=project_id, title=task.title)
+            card.cluster.title = task.title
+            card.cluster.sources = [ClusterSource(review_id=i, position=j)
+                                    for j, i in enumerate(task.review_ids)]
+            for r in reviews:
+                r.cluster = card.cluster
+        db.flush()
+        saved.append(Task.model_validate(card))
     return saved
+
+
+def save_generated_tasks(tasks, project_id=1):
+    with get_session_local().begin() as db:
+        return _upsert_tasks(db, project_id, tasks)
+
+
+def publish_analysis(analyses, tasks, project_id=1):
+    with get_session_local().begin() as db:
+        _upsert_analyses(db, project_id, analyses)
+        saved = _upsert_tasks(db, project_id, tasks)
+        _clear_pending(db, project_id)
+        return saved

@@ -6,3 +6,6 @@ pytest==9.2.0
 httpx==0.29.0
 google-genai==3.8.0
 python-dotenv==1.2.4
+SQLAlchemy==2.1.10
+bcrypt==5.1.0
+PyJWT==2.15.1

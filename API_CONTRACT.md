@@ -1,3 +1,14 @@
+> **D4 integration update · 16 December 2026.** Use the [current validation and sign-in guide](tests/d4/README.md). The earlier snapshot below predates the fixes.
+
+## Integrated API changes
+
+POST /api/auth/register and POST /api/auth/login return a 24-hour bearer JWT. All other operations require the Authorization header, including health. The registered user starts without access to other projects. GET /api/projects lists memberships and POST /api/projects makes the creator an owner. POST /api/projects/{project_id}/members adds a registered user as Owner or Developer. Only owners may invite members, analyze or retry. Members may read results and work on cards. Project IDs in the prior routes are now path parameters.
+
+POST /api/projects/{project_id}/tasks accepts an optional review_ids list. Distinct positive IDs must all belong to this project. A linked card resolves its cluster and preserves evidence on reread. A manual card may have no links. Duplicate or malformed IDs return 422, invalid project-scoped references return 409, and another project's task cannot be moved by guessing its ID. The browser still targets project 1.
+
+### Earlier contract
+
+
 # ReviewPulse API contract
 
 **Local snapshot · 14 December 2026.** The current demo uses JSON, snake_case fields and one literal project ID. The integration base URL is `http://127.0.0.1:8001`. See [FastAPI docs](http://127.0.0.1:8001/docs), [routes](backend/main.py) and [schemas](backend/schemas.py). This local API has no authentication. Do not expose it publicly.

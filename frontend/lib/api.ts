@@ -14,15 +14,37 @@ export class ApiError extends Error {
   }
 }
 
+const SESSION = 'reviewpulse.session';
+
+export const hasSession = () => Boolean(sessionStorage.getItem(SESSION));
+
+export function signOut() {
+  sessionStorage.removeItem(SESSION);
+  window.location.reload();
+}
+
+export async function signIn(email: string, password: string) {
+  const result = await request<{ access_token: string }>('/api/auth/login', {
+    method: 'POST', body: JSON.stringify({ email, password }),
+  });
+  sessionStorage.setItem(SESSION, result.access_token);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = path === '/api/auth/login' ? null : sessionStorage.getItem(SESSION);
   let res: Response;
   try {
     res = await fetch(BASE + path, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
+      headers: { 'Content-Type': 'application/json', ...init?.headers,
+        ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     });
   } catch {
     throw new ApiError(0, `Backend unreachable at ${BASE}. Is FastAPI running?`);
+  }
+  if (res.status === 401 && token && token === sessionStorage.getItem(SESSION)) {
+    sessionStorage.removeItem(SESSION);
+    window.dispatchEvent(new Event('reviewpulse:expired'));
   }
   if (!res.ok) {
     let detail = res.statusText;

@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from backend.tests.fixtures_d4 import owner_headers
 
 from backend import database
 from backend.main import app
@@ -50,7 +51,7 @@ def test_api():
                 side_effect=mock_analyze_reviews
             ):
 
-                with TestClient(app) as client:
+                with TestClient(app, headers=owner_headers()) as client:
 
                     # Test 1: Health check
                     response = client.get("/health")

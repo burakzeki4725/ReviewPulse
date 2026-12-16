@@ -1,0 +1,32 @@
+[
+  {
+    "id": 1,
+    "rating": 1,
+    "title": "Crash",
+    "text": "App crashes when opening settings",
+    "date": "2026-12-01",
+    "app_version": "1.2",
+    "country": "TR",
+    "source": "synthetic"
+  },
+  {
+    "id": 2,
+    "rating": 1,
+    "title": "Crash",
+    "text": "Opening settings closes the app",
+    "date": "2026-12-01",
+    "app_version": "1.2",
+    "country": "TR",
+    "source": "synthetic"
+  },
+  {
+    "id": 3,
+    "rating": 1,
+    "title": "Crash",
+    "text": "Settings screen crashes every time",
+    "date": "2026-12-01",
+    "app_version": "1.2",
+    "country": "TR",
+    "source": "synthetic"
+  }
+]

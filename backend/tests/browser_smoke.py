@@ -2,6 +2,7 @@
 import json
 import os
 import socket
+import secrets
 import tempfile
 import threading
 import time
@@ -56,6 +57,20 @@ def exercise(page, provider):
                if route.request.url.startswith((WEB + "/", API + "/")) else route.abort())
     page.set_default_timeout(7000)
     page.goto(WEB)
+    email = page.get_by_label("Email", exact=True)
+    password = page.get_by_label("Password", exact=True)
+    login = page.get_by_role("button", name="Sign in", exact=True)
+    expect(email).to_be_visible()
+    await_board = page.get_by_role("button", name="Analyze Reviews")
+    expect(await_board).to_have_count(0)
+    email.fill("pm@reviewpulse.local")
+    password.fill("incorrect")
+    login.click()
+    expect(page.locator("form").get_by_role("alert")).to_contain_text("Check your email")
+    password.fill(os.environ["REVIEWPULSE_DEMO_PASSWORD"])
+    login.click()
+    expect(await_board).to_be_visible()
+    print("PASS protected start, rejected password and valid login")
     main = page.locator("main")
     analyze = main.get_by_role("button", name="Analyze Reviews")
     retry = main.get_by_role("button", name="Retry Pending Reviews")
@@ -97,6 +112,15 @@ def exercise(page, provider):
     expect(main).to_contain_text("Analysis complete")
     expect(main.locator("dd")).to_have_text(["20", "20", "1", "1"])
     expect(card).to_be_visible()
+    card.click()
+    dialog = page.get_by_role("dialog")
+    sources = dialog.get_by_label("Source reviews")
+    expect(sources).to_contain_text("Source reviews (5)")
+    samples = Path(__file__).resolve().parents[2] / "data" / "sample_reviews.json"
+    for row in json.loads(samples.read_text(encoding="utf-8"))[:5]:
+        expect(sources.get_by_text(row["text"], exact=True)).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(dialog).not_to_be_visible()
     drag_with_keyboard("Investigate: Settings screen crash", 2)  # To Do -> In Progress -> Resolved
     expect(column_count("Resolved")).to_have_text("1")
     page.reload()
@@ -105,10 +129,24 @@ def exercise(page, provider):
     expect(main).to_contain_text("Crash/Bug · Negative · Score -0.90")
     expect(main).to_contain_text("Possible root cause · Settings screen crash")
     expect(main).to_contain_text("Not enough information")
+    category = main.get_by_role("combobox", name="Category")
+    category.select_option("Crash/Bug")
+    expect(main).to_contain_text("7 of 20 reviews")
+    category.select_option("")
+    expect(main).to_contain_text("20 of 20 reviews")
+    upload = main.locator('input[type="file"]')
+    upload.set_input_files(dict(name="bad.txt", mimeType="text/plain", buffer=b"x"))
+    expect(main.get_by_role("alert")).to_contain_text("Choose a .csv or .json file")
+    upload.set_input_files(dict(name="demo.csv", mimeType="text/csv", buffer=b"rating,text,date"))
+    expect(main).to_contain_text("demo.csv")
+    expect(main.get_by_role("button", name="Upload", exact=True)).to_be_disabled()
     visit("analytics")
     expect(main).to_contain_text("Analyzed reviews · 20")
     expect(main.locator("dd").nth(2)).to_have_text("35%")
     expect(main.locator("dd").nth(3)).to_have_text("0")
+    for title in ("Category", "Sentiment", "Rating distribution", "Daily trend"):
+        expect(main.get_by_text(title, exact=True).first).to_be_visible()
+    print("PASS five verbatim sources, category filter, demo file guard and chart labels")
     print("PASS loading, summary, persisted move, review fields and analytics")
 
     visit("board")
@@ -146,15 +184,21 @@ def exercise(page, provider):
     expect(column_count("Resolved")).to_have_text("1")
     page.set_viewport_size({"width": 390, "height": 844})
     assert main.evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.get_by_role("button", name="Sign out").click()
+    expect(login).to_be_visible()
+    expect(await_board).to_have_count(0)
+    print("PASS sign-out hides protected board")
     assert not errors, errors
     print("PASS pending-only retry during navigation, refresh, dedup and mobile width")
 
 
 def main():
+    os.environ.pop("DATABASE_URL", None)
     provider = Provider()
     with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock, \
             patch.object(database, "DB", Path(tmp) / "browser.db"), \
-            patch.dict(os.environ, GEMINI_API_KEY="offline-only"), \
+            patch.dict(os.environ, GEMINI_API_KEY="offline-only", REVIEWPULSE_DEMO_PASSWORD=secrets.token_hex(20)+"a2"), \
             patch.object(review_analyzer.genai, "Client") as factory:
         factory.return_value.models.generate_content.side_effect = provider.respond
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

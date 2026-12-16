@@ -1,3 +1,4 @@
+from backend.tests.fixtures_d4 import prepare_board
 from unittest.mock import Mock
 
 import pytest
@@ -79,7 +80,7 @@ def test_priority_at_size_boundaries(count, priority):
 
 
 def test_ambiguous_cluster_expansion_rolls_back():
-    database.init_db()
+    prepare_board()
 
     def task(ids):
         return Task(
@@ -95,5 +96,4 @@ def test_ambiguous_cluster_expansion_rolls_back():
         database.save_generated_tasks(
             [task([7, 8, 9]), task([1, 2, 3, 4, 5, 6])]
         )
-    with database.connection() as db:
-        assert db.execute("SELECT count(*) FROM demo_tasks").fetchone()[0] == 2
+    assert [t.review_ids for t in database.get_tasks()] == [[1, 2, 3], [4, 5, 6]]

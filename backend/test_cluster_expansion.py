@@ -1,3 +1,4 @@
+from backend.tests.fixtures_d4 import prepare_board
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -14,7 +15,7 @@ def test_cluster_expansion():
 
         with patch.object(database, "DB", test_db):
 
-            database.init_db()
+            prepare_board(assignee=True)
 
             # Create the original task
             original_task = Task(
@@ -87,19 +88,9 @@ def test_cluster_expansion():
             print("TEST 7 PASSED: Due date preserved")
 
             # Check database records
-            with database.connection() as db:
-
-                count = db.execute(
-                    "SELECT COUNT(*) FROM demo_tasks"
-                ).fetchone()[0]
-
-                row = db.execute(
-                    "SELECT payload FROM demo_tasks"
-                ).fetchone()
-
-                persisted_task = Task.model_validate_json(
-                    row["payload"]
-                )
+            stored = database.get_tasks()
+            count = len(stored)
+            persisted_task, = stored
 
             assert count == 1
             assert persisted_task == updated_task
