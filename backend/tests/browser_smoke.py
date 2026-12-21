@@ -197,6 +197,7 @@ def main():
     os.environ.pop("DATABASE_URL", None)
     provider = Provider()
     with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock, \
+            patch.object(review_analyzer, "BATCH_SIZE", 10), \
             patch.object(database, "DB", Path(tmp) / "browser.db"), \
             patch.dict(os.environ, GEMINI_API_KEY="offline-only", REVIEWPULSE_DEMO_PASSWORD=secrets.token_hex(20)+"a2"), \
             patch.object(review_analyzer.genai, "Client") as factory:

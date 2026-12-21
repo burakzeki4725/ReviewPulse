@@ -66,6 +66,12 @@ SYNONYMS = {
 
 def tokenize(text: str) -> Counter:
 
+    text = re.sub(r"\b(?:sign|log)[ -]in\b", "login", text, flags=re.I)
+    text = re.sub(r"\b(?:shuts? down|closes?) unexpectedly\b", "crash", text, flags=re.I)
+    text = re.sub(r"\bcharged twice\b", "duplicate charge", text, flags=re.I)
+    if re.search(r"\bnavigation menu\b", text, flags=re.I):
+        text = re.sub(r"\bnavigation menu\b", "navigation", text, flags=re.I)
+        text = re.sub(r"\b(?:hard to use|difficult|hard to find)\b", "confusing", text, flags=re.I)
     words = re.findall(
         r"[a-z0-9]+",
         text.lower()
@@ -144,10 +150,11 @@ def cluster_reviews(
     # Scope the cache to this run so no review text survives between projects.
     similarity = lru_cache(maxsize=1024)(cosine_similarity)
 
+    seen = set()
     for analysis in analyses:
-
-        if not is_actionable(analysis):
+        if analysis.review_id in seen or not is_actionable(analysis):
             continue
+        seen.add(analysis.review_id)
 
         best_cluster = None
         best_score = SIMILARITY_THRESHOLD

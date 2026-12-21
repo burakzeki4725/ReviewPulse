@@ -33,7 +33,9 @@ def test_a02_reviews(api):
     assert api.get("/api/projects/99/reviews").status_code == 404
 
 
-def test_a03_tasks(api):
+def test_a03_tasks(api, monkeypatch):
+    # D4's mock labels the first three rows in each of two groups as crashes.
+    monkeypatch.setattr(ai, "BATCH_SIZE", 10)
     assert api.get(P + "/tasks").json() == []
     result = api.post(P + "/analyze").json()
     res = api.get(P + "/tasks")
@@ -76,6 +78,8 @@ def test_a06_analyses(api):
 
 
 def test_a07_pending(api, monkeypatch):
+    monkeypatch.setattr(ai, "BATCH_SIZE", 10)  # Keep the D4 two-batch outage scenario.
+
     def fail_second(key, number, rows):
         if number == 2:
             raise TimeoutError()
@@ -101,3 +105,26 @@ def test_a08_retry(api, monkeypatch):
     res = api.post(retry)
     assert res.status_code == 200 and res.json()["total_analyses"] == 20
     assert api.get(P + "/analyses/pending").json()["pending_review_ids"] == []
+
+
+def test_release_task_sources_in_single_production_batch(monkeypatch):
+    from backend.benchmark_ai import MockClient
+
+    calls = []
+
+    class Capture(MockClient):
+        def generate_content(self, **kwargs):
+            calls.append(kwargs["model"])
+            return super().generate_content(**kwargs)
+
+    monkeypatch.setattr(ai, "_gemini_client", lambda key: Capture())
+    with TestClient(app, headers=owner_headers()) as client:
+        result = client.post(P + "/analyze")
+        assert result.status_code == 200 and result.json()["total_analyses"] == 20
+        assert calls == ["gemini-3.5-flash-lite"]
+        saved = client.get(P + "/tasks").json()
+        assert saved == result.json()["tasks"]
+        assert sorted(card["review_ids"] for card in saved) == [
+            list(range(i, 21, 4)) for i in range(1, 5)
+        ]
+        assert client.get(P + "/analyses/pending").json()["pending_review_ids"] == []

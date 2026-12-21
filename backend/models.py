@@ -246,3 +246,30 @@ class LoginGuard(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), primary_key=True)
     failures: Mapped[int] = mapped_column(Integer, default=0)
     blocked_until: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class AnalysisVersion(Base):
+    """Version of the model input that produced a successful result."""
+    __tablename__ = 'analysis_versions'
+    review_id: Mapped[int] = mapped_column(
+        ForeignKey('reviews.id', ondelete='CASCADE'), primary_key=True
+    )
+    digest: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class ReviewMask(Base):
+    """Nickname locations only. Never persist the importer's alias here."""
+    __tablename__ = 'review_masks'
+    review_id: Mapped[int] = mapped_column(
+        ForeignKey('reviews.id', ondelete='CASCADE'), primary_key=True
+    )
+    digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    spans: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class GeneratedTask(Base):
+    """Identify AI cards whose evidence can be refreshed after a correction."""
+    __tablename__ = 'ai_generated_tasks'
+    task_id: Mapped[int] = mapped_column(
+        ForeignKey('tasks.id', ondelete='CASCADE'), primary_key=True
+    )

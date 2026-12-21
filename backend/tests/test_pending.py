@@ -85,6 +85,7 @@ def test_missing_key_and_snapshot_change(client, monkeypatch):
 
 
 def test_retry_after_exhaustion_and_client_cleanup(client, monkeypatch):
+    monkeypatch.setattr(ai, "BATCH_SIZE", 10)  # Two batches in this 20-row fixture.
     monkeypatch.setattr(ai, "MAX_WORKERS", 1)
     monkeypatch.setattr(ai.time, "sleep", Mock())
     factory = Mock()
@@ -128,6 +129,7 @@ def test_retry_after_exhaustion_and_client_cleanup(client, monkeypatch):
 def test_recovery_preserves_board_and_detects_missing_success(
     client, monkeypatch
 ):
+    monkeypatch.setattr(ai, "BATCH_SIZE", 10)  # Only the second half should fail.
     from backend.test_api import mock_analyze_reviews
 
     def analyze(_, number, items):

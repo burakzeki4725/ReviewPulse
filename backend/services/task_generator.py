@@ -93,44 +93,48 @@ def generate_tasks(
             for review_id in valid_ids
         ]
 
-        representative = cluster_analyses[0]
-
-        category = representative.category
-        root_cause = representative.root_cause
-
-        priority = calculate_priority(
-            cluster_reviews,
-            cluster_analyses
-        )
-
-        if category == "Feature Request":
-            title = f"Evaluate: {root_cause}"
-        else:
-            title = f"Investigate: {root_cause}"
-
-        average_rating = sum(
-            review.rating for review in cluster_reviews
-        ) / len(cluster_reviews)
-
-        description = (
-            f"Category: {category}\n"
-            f"Possible root cause: {root_cause}\n"
-            f"Related reviews: {len(valid_ids)}\n"
-            f"Average rating: {average_rating:.2f}/5\n"
-            f"Review the linked user feedback "
-            f"and implement an appropriate solution."
-        )
-
-        task = Task(
-            id=len(tasks) + 1,
-            title=title,
-            description=description,
-            category=category,
-            priority=priority,
-            status="To Do",
-            review_ids=valid_ids
-        )
-
-        tasks.append(task)
+        tasks.append(describe_card(len(tasks) + 1, cluster_reviews, cluster_analyses))
 
     return tasks
+
+
+def describe_card(task_id, cluster_reviews, cluster_analyses):
+    """Describe current evidence, also when an existing card falls below threshold."""
+    valid_ids = [r.id for r in cluster_reviews]
+    representative = cluster_analyses[0]
+
+    category = representative.category
+    root_cause = representative.root_cause
+
+    priority = calculate_priority(
+        cluster_reviews,
+        cluster_analyses
+    )
+
+    if category == "Feature Request":
+        title = f"Evaluate: {root_cause}"
+    else:
+        title = f"Investigate: {root_cause}"
+
+    average_rating = sum(
+        review.rating for review in cluster_reviews
+    ) / len(cluster_reviews)
+
+    description = (
+        f"Category: {category}\n"
+        f"Possible root cause: {root_cause}\n"
+        f"Related reviews: {len(valid_ids)}\n"
+        f"Average rating: {average_rating:.2f}/5\n"
+        f"Review the linked user feedback "
+        f"and implement an appropriate solution."
+    )
+
+    return Task(
+        id=task_id,
+        title=title[:200],
+        description=description,
+        category=category,
+        priority=priority,
+        status="To Do",
+        review_ids=valid_ids
+    )
