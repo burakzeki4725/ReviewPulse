@@ -28,6 +28,7 @@ export type Analysis = {
   sentiment: Sentiment;
   score: number; // -1..1
   root_cause: string; // max 200 chars, "Not enough information" when unclear
+  user_edited?: boolean; // true after a manual category correction (kept across re-analysis)
 };
 
 export type Task = {
@@ -56,4 +57,11 @@ export type AnalysisSummary = {
   analyses: Analysis[];
   clusters: number[][];
   tasks: Task[];
+};
+
+export type Project = {
+  id: number;
+  name: string;
+  app_id: string;
+  auto_import: boolean;
 };
