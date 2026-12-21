@@ -9,6 +9,9 @@ from .schemas import Review
 from .services.review_analyzer import analyze_batch
 
 
+# Retain the original Flash-first recovery case alongside the production-order test.
+@patch("backend.services.review_analyzer.MODEL_NAMES",
+       ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"])
 def test_fallback():
 
     reviews = [

@@ -1,3 +1,4 @@
+from .profiling import stage
 from ..schemas import Review, Analysis
 from .review_analyzer import analyze_reviews
 from .clustering import cluster_reviews
@@ -18,7 +19,8 @@ def run_pipeline(reviews: list[Review]) -> dict:
         }
 
     # Step 1: Analyze reviews using Gemini
-    analyses = analyze_reviews(reviews)
+    with stage("analysis_ms"):
+        analyses = analyze_reviews(reviews)
 
     return build_results(reviews, analyses)
 
@@ -26,14 +28,12 @@ def run_pipeline(reviews: list[Review]) -> dict:
 def build_results(reviews: list[Review], analyses: list[Analysis]) -> dict:
     """Regenerate clusters and tasks from a complete set of analyses."""
     # Step 2: Group similar reviews
-    clusters = cluster_reviews(analyses)
+    with stage("clustering_ms"):
+        clusters = cluster_reviews(analyses)
 
     # Step 3: Generate developer tasks
-    tasks = generate_tasks(
-        reviews,
-        analyses,
-        clusters
-    )
+    with stage("task_generation_ms"):
+        tasks = generate_tasks(reviews, analyses, clusters)
 
     # Step 4: Return pipeline results
     return {

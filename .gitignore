@@ -255,3 +255,6 @@ backups/
 .vscode/
 .idea/
 frontend/out/
+
+# Isolated A1 benchmark reports
+/benchmark-results/

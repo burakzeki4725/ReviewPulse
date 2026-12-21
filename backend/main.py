@@ -178,7 +178,7 @@ def move_task(project_id: int, task_id: int, body: TaskMove, db: Session = Depen
 
 def reviews(project_id=1):
     with get_session_local()() as db:
-        return [Review.model_validate(r) for r in list_reviews(project_id, db)]
+        return database.ai_inputs(db, project_id)[0]
 
 
 AI = '/api/projects/{project_id}'
@@ -211,7 +211,8 @@ def analyze_project(project_id: int):
 
 def _analyze(project_id, *, retry_only):
     try:
-        return run_project_analysis(reviews(project_id), project_id=project_id, retry_only=retry_only)
+        return run_project_analysis(reviews(project_id), project_id=project_id,
+                                    retry_only=retry_only, check_snapshot=True)
     except (AnalysisConflict, database.ClusterConflict) as error:
         raise HTTPException(409, str(error)) from None
     except RuntimeError:

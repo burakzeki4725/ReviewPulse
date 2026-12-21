@@ -72,23 +72,71 @@ class ClusterConflict(ValueError):
 
 
 def get_saved_analyses(project_id=1):
-    from .models import AnalysisResult, Review
     with get_session_local()() as db:
-        rows = db.scalars(select(AnalysisResult).join(Review).where(
-            Review.project_id == project_id).order_by(AnalysisResult.review_id))
-        return [Analysis.model_validate(r).model_copy(update={"id": None}) for r in rows]
+        return project_analyses(db, project_id)
+
+
+def project_analyses(db, project_id):
+    from .models import AnalysisResult, Review
+    rows = db.scalars(select(AnalysisResult).join(Review).where(
+        Review.project_id == project_id).order_by(AnalysisResult.review_id))
+    return [Analysis.model_validate(r).model_copy(update={"id": None}) for r in rows]
+
+
+def ai_inputs(db, project_id):
+    """Read raw evidence only on the server and project it for model use."""
+    from .models import Review, ReviewMask, AnalysisVersion
+    from .services.privacy import model_input, StaleMask
+
+    rows = db.execute(select(Review, ReviewMask, AnalysisVersion.digest)
+                      .outerjoin(ReviewMask, ReviewMask.review_id == Review.id)
+                      .outerjoin(AnalysisVersion, AnalysisVersion.review_id == Review.id)
+                      .where(Review.project_id == project_id).order_by(Review.id))
+    inputs, versions = [], {}
+    for review, mask, version in rows:
+        try:
+            inputs.append(model_input(review, mask))
+        except StaleMask as exc:
+            raise ClusterConflict(str(exc)) from None
+        versions[review.id] = version
+    return inputs, versions
+
+
+def _check_inputs(db, project_id, expected):
+    if expected is None:
+        return
+    from .services.privacy import fingerprint
+    inputs, _ = ai_inputs(db, project_id)
+    current = {r.id: fingerprint(r) for r in inputs}
+    # An append belongs to the next tick. An edit/deletion invalidates this result.
+    if any(current.get(i) != digest for i, digest in expected.items()):
+        raise ClusterConflict("Review inputs changed during analysis. Retry the project.")
 
 
 def _upsert_analyses(db, project_id, analyses):
-    from .models import Review, AnalysisResult
+    from .models import Review, AnalysisResult, AnalysisVersion, ReviewMask
+    from .services.privacy import fingerprint, model_input
+    if not analyses:
+        return
     reviews = {r.id: r for r in db.scalars(select(Review).where(
         Review.project_id == project_id, Review.id.in_([a.review_id for a in analyses])
     ).options(selectinload(Review.analysis)))}
+    versions = {v.review_id: v for v in db.scalars(select(AnalysisVersion).where(
+        AnalysisVersion.review_id.in_(reviews)))}
+    masks = {m.review_id: m for m in db.scalars(select(ReviewMask).where(
+        ReviewMask.review_id.in_(reviews)))}
     for a in analyses:
         review = reviews[a.review_id]
+        version = versions.get(review.id)
+        if version is None:
+            version = AnalysisVersion(review_id=review.id)
+            db.add(version)
+        version.digest = fingerprint(model_input(review, masks.get(review.id)))
         if review.analysis is None:
             review.analysis = AnalysisResult(review_id=review.id)
-        for key in ("category", "sentiment", "score", "root_cause"):
+        if not review.analysis.user_edited:
+            review.analysis.category = a.category
+        for key in ("sentiment", "score", "root_cause"):
             setattr(review.analysis, key, getattr(a, key))
         review.status = "Analysed"
 
@@ -105,17 +153,20 @@ def get_pending_rows(project_id=1):
             Review.project_id == project_id).order_by(Queue.review_id)).mappings().all()
 
 
-def _clear_pending(db, project_id):
+def _clear_pending(db, project_id, expected=None):
     from .models import Review, PendingAnalysis as Queue
-    db.execute(delete(Queue).where(Queue.review_id.in_(
-        select(Review.id).where(Review.project_id == project_id))))
+    ids = select(Review.id).where(Review.project_id == project_id)
+    if expected is not None:
+        ids = ids.where(Review.id.in_(expected))
+    db.execute(delete(Queue).where(Queue.review_id.in_(ids)))
 
 
-def record_incomplete(completed, failed_ids, snapshot, project_id=1):
+def record_incomplete(completed, failed_ids, snapshot, project_id=1, *, expected=None):
     from .models import Review, PendingAnalysis
     with get_session_local().begin() as db:
+        _check_inputs(db, project_id, expected)
         _upsert_analyses(db, project_id, completed)
-        _clear_pending(db, project_id)
+        _clear_pending(db, project_id, expected)
         changed = db.execute(update(Review).where(
             Review.project_id == project_id, Review.id.in_(failed_ids)
         ).values(status="Pending analysis"))
@@ -137,20 +188,32 @@ def get_tasks(project_id=1):
         return [Task.model_validate(t) for t in _project_tasks(db, project_id)]
 
 
-def _upsert_tasks(db, project_id, tasks):
-    from .models import Cluster, ClusterSource, Review, Task as Card
+def _upsert_tasks(db, project_id, tasks, *, reconcile=False):
+    from .models import Cluster, ClusterSource, Review, GeneratedTask, Task as Card
     existing = _project_tasks(db, project_id)
+    managed = set(db.scalars(select(GeneratedTask.task_id).join(Card).where(
+        Card.project_id == project_id))) if reconcile else set()
     saved = []
+    claimed = set()
     for task in tasks:
         ids = set(task.review_ids)
         candidates = [c for c in existing if c.category == task.category and c.cluster_id]
         matches = [c for c in candidates if set(c.review_ids) == ids]
         if not matches:
             matches = [c for c in candidates if c.review_ids and set(c.review_ids) < ids]
+        if reconcile and not matches:
+            # A correction or changed source may shrink or reclassify a cluster.
+            # Reuse an unambiguous card instead of publishing a duplicate.
+            matches = [c for c in existing if c.id in managed and c.cluster_id and
+                       (ids <= set(c.review_ids) or
+                        2 * len(ids.intersection(c.review_ids)) > max(len(ids), len(c.review_ids)))]
         if len(matches) > 1:
             raise ClusterConflict("Multiple existing tasks match the generated cluster")
+        created = not matches
         if matches:
             card = matches[0]
+            if card.id in claimed:
+                raise ClusterConflict("Existing task would split across clusters")
         else:
             card = Card(project_id=project_id, status=task.status,
                         assignee_id=task.assignee_id, due_date=task.due_date)
@@ -166,13 +229,51 @@ def _upsert_tasks(db, project_id, tasks):
             if card.cluster is None:
                 card.cluster = Cluster(project_id=project_id, title=task.title)
             card.cluster.title = task.title
+            if reconcile:
+                for old in list(card.cluster.reviews):
+                    if old.id not in ids:
+                        old.cluster = None
             card.cluster.sources = [ClusterSource(review_id=i, position=j)
                                     for j, i in enumerate(task.review_ids)]
             for r in reviews:
                 r.cluster = card.cluster
         db.flush()
+        if created and reconcile:
+            db.add(GeneratedTask(task_id=card.id))
+        claimed.add(card.id)
         saved.append(Task.model_validate(card))
+    inactive = managed - claimed
+    for card in existing:
+        if card.id in inactive:
+            _refresh_remaining_sources(db, card)
     return saved
+
+
+def _refresh_remaining_sources(db, card):
+    """Keep the card and workflow if corrections leave fewer than three sources."""
+    from .models import Review
+    from .services.clustering import is_actionable
+    from .services.task_generator import describe_card
+
+    if not card.cluster or not card.review_ids:
+        return
+    rows = {r.id: r for r in db.scalars(select(Review).where(
+        Review.project_id == card.project_id, Review.id.in_(card.review_ids)
+    ).options(selectinload(Review.analysis)))}
+    remaining = [rows[i] for i in card.review_ids if i in rows
+                 and rows[i].cluster_id == card.cluster_id and rows[i].analysis
+                 and rows[i].analysis.category == card.category and is_actionable(rows[i].analysis)]
+    if not remaining:
+        # Historical evidence remains traceable even after the last source moves.
+        card.description = "Historical task. No current matching sources. Original evidence retained."
+        return
+    summary = describe_card(card.id, remaining, [r.analysis for r in remaining])
+    card.title = card.cluster.title = summary.title
+    card.description, card.priority = summary.description, summary.priority
+    for row in list(card.cluster.reviews):
+        if row not in remaining:
+            row.cluster = None
+    card.cluster.sources = [link for link in card.cluster.sources if link.review_id in summary.review_ids]
 
 
 def save_generated_tasks(tasks, project_id=1):
@@ -180,9 +281,15 @@ def save_generated_tasks(tasks, project_id=1):
         return _upsert_tasks(db, project_id, tasks)
 
 
-def publish_analysis(analyses, tasks, project_id=1):
+def reconcile_tasks(db, project_id, tasks):
+    db.flush()
+    return _upsert_tasks(db, project_id, tasks, reconcile=True)
+
+
+def publish_analysis(analyses, tasks, project_id=1, *, expected=None):
     with get_session_local().begin() as db:
+        _check_inputs(db, project_id, expected)
         _upsert_analyses(db, project_id, analyses)
-        saved = _upsert_tasks(db, project_id, tasks)
-        _clear_pending(db, project_id)
+        saved = reconcile_tasks(db, project_id, tasks)
+        _clear_pending(db, project_id, expected)
         return saved
