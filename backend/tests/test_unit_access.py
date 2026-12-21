@@ -45,13 +45,13 @@ def test_signed_but_invalid_claims(uid, seconds):
 def test_membership_never_implied_by_admin_flag():
     user = User(id=8, is_admin=True)
     db = Mock()
-    db.get.side_effect = [object(), None]
+    db.get.side_effect = [None, object()]
     with pytest.raises(HTTPException) as error:
         auth.membership(5, user, db)
     assert error.value.status_code == 403
-    db.get.assert_called_with(ProjectMember, (8, 5))
+    db.get.assert_any_call(ProjectMember, (8, 5))
     membership = ProjectMember(project_id=5, user_id=8, role="Developer")
-    db.get.side_effect = [object(), membership]
+    db.get.side_effect = [membership]
     assert auth.membership(5, user, db) is membership
     with pytest.raises(HTTPException) as error:
         auth.owner(membership)

@@ -1,6 +1,7 @@
 import re
-from typing import Literal
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator
+from datetime import date
+from typing import Annotated, Literal
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 Category = Literal['Crash/Bug', 'UX/UI', 'Billing/Subscription', 'Feature Request', 'Other']
 Status = Literal['To Do', 'In Progress', 'Resolved']
@@ -61,14 +62,17 @@ class UserOut(BaseModel):
     is_admin: bool = False
 
 
+ProjectName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
 class ProjectCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: ProjectName
     app_id: str = Field(min_length=1, max_length=64)
     auto_import: bool = True
 
 
 class ProjectUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=120)
+    name: ProjectName | None = None
     auto_import: bool | None = None
 
 
@@ -159,6 +163,14 @@ class ClusterOut(BaseModel):
     review_ids: list[int] = Field(default_factory=list)
 
 
+def _valid_due_date(value):
+    if value is None:
+        return None
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+        raise ValueError('Use a due date in YYYY-MM-DD format')
+    return date.fromisoformat(value).isoformat()
+
+
 class TaskCreate(BaseModel):
     review_ids: list[int] = Field(default_factory=list, strict=True)
 
@@ -177,6 +189,7 @@ class TaskCreate(BaseModel):
     status: Status = 'To Do'
     assignee_id: int | None = None
     due_date: str | None = None
+    _validate_due_date = field_validator('due_date')(_valid_due_date)
 
 
 class TaskUpdate(BaseModel):
@@ -187,6 +200,7 @@ class TaskUpdate(BaseModel):
     status: Status | None = None
     assignee_id: int | None = None
     due_date: str | None = None
+    _validate_due_date = field_validator('due_date')(_valid_due_date)
 
 
 class Task(BaseModel):
@@ -195,10 +209,10 @@ class Task(BaseModel):
     id: int
     project_id: int = 1
     cluster_id: int | None = None
-    title: str
-    description: str = ''
-    category: Category
-    priority: Priority
+    title: str = Field(validation_alias=AliasChoices('display_title', 'title'))
+    description: str = Field(default='', validation_alias=AliasChoices('display_description', 'description'))
+    category: Category = Field(validation_alias=AliasChoices('display_category', 'category'))
+    priority: Priority = Field(validation_alias=AliasChoices('display_priority', 'priority'))
     status: Status = 'To Do'
     review_ids: list[int] = Field(default_factory=list)
     assignee_id: int | None = None
@@ -224,3 +238,36 @@ class AnalysisSummary(BaseModel):
     analyses: list[Analysis]
     clusters: list[list[int]]
     tasks: list[Task]
+
+
+class ProjectMemberDetails(ProjectMemberOut):
+    email: str
+    active: bool
+
+
+class JobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    project_id: int
+    kind: Literal['sync', 'feed', 'hourly']
+    status: Literal['queued', 'running', 'success', 'pending', 'failed']
+    created_at: str
+    started_at: str | None
+    finished_at: str | None
+    imported: int
+    updated: int
+    skipped: int
+    processed: int
+    error: str | None
+    feed_error: str | None
+
+
+class JobAccepted(BaseModel):
+    job_id: str
+
+
+class UploadAccepted(JobAccepted):
+    imported: int
+    updated: int
+    skipped: int
