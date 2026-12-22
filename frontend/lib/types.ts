@@ -65,3 +65,19 @@ export type Project = {
   app_id: string;
   auto_import: boolean;
 };
+
+export type User = { id: number; email: string; active?: boolean; is_admin?: boolean };
+
+export type Member = { user_id: number; project_id: number; role: 'Owner' | 'Developer'; email: string; active: boolean };
+
+export type UploadResult = { job_id: string; imported: number; updated: number; skipped: number };
+
+export type Job = {
+  id: string;
+  status: 'queued' | 'running' | 'success' | 'pending' | 'failed';
+  imported: number;
+  updated: number;
+  skipped: number;
+  processed: number;
+  error: string | null;
+};

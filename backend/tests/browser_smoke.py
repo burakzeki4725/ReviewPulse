@@ -139,7 +139,8 @@ def exercise(page, provider):
     expect(main.get_by_role("alert")).to_contain_text("Choose a .csv or .json file")
     upload.set_input_files(dict(name="demo.csv", mimeType="text/csv", buffer=b"rating,text,date"))
     expect(main).to_contain_text("demo.csv")
-    expect(main.get_by_role("button", name="Upload", exact=True)).to_be_disabled()
+    # The upload endpoint exists now: a valid file enables Upload for the project owner.
+    expect(main.get_by_role("button", name="Upload", exact=True)).to_be_enabled()
     visit("analytics")
     expect(main).to_contain_text("Analyzed reviews · 20")
     expect(main.locator("dd").nth(2)).to_have_text("35%")

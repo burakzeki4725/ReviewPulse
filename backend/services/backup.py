@@ -9,7 +9,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import TemporaryDirectory
 
 from sqlalchemy.engine import make_url
 
@@ -43,11 +43,15 @@ def _sqlite_copy(source, target):
 
 
 def _atomic_copy(destination, write):
-    with NamedTemporaryFile(dir=destination.parent, prefix='.snapshot-') as staging:
-        write(Path(staging.name))
-        os.fsync(staging.fileno())
+    with TemporaryDirectory(dir=destination.parent, prefix='.snapshot-') as directory:
+        # Closed before use: Windows refuses to open a temporary file a second time.
+        staging = Path(directory) / 'snapshot'
+        staging.touch(mode=0o600)
+        write(staging)
+        with staging.open('r+b') as handle:
+            os.fsync(handle.fileno())
         # Linking creates the destination in one step and refuses to overwrite it.
-        os.link(staging.name, destination)
+        os.link(staging, destination)
 
 
 def create_backup(directory, *, day=None):
