@@ -6,6 +6,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -97,7 +98,8 @@ class Cluster(Base):
     @property
     def review_ids(self) -> list[int]:
         if self.sources:
-            return [link.review_id for link in self.sources]
+            return [link.review_id for link in self.sources
+                    if link.review is None or link.review.project_id == self.project_id]
         return sorted(r.id for r in self.reviews if r.project_id == self.project_id)
 
 
@@ -209,6 +211,29 @@ class Task(Base):
     project: Mapped['Project'] = relationship(back_populates='tasks')
     cluster: Mapped['Cluster | None'] = relationship(back_populates='task')
     assignee: Mapped['User | None'] = relationship(back_populates='assigned_tasks')
+    customization: Mapped['TaskCustomization | None'] = relationship(
+        lazy='joined', cascade='all, delete-orphan', passive_deletes=True
+    )
+
+    def _display(self, field):
+        fields = self.customization.fields if self.customization else {}
+        return fields.get(field, getattr(self, field))
+
+    @property
+    def display_title(self):
+        return self._display('title')
+
+    @property
+    def display_description(self):
+        return self._display('description')
+
+    @property
+    def display_category(self):
+        return self._display('category')
+
+    @property
+    def display_priority(self):
+        return self._display('priority')
 
     @property
     def review_ids(self) -> list[int]:
@@ -239,6 +264,7 @@ class ClusterSource(Base):
     cluster_id: Mapped[int] = mapped_column(ForeignKey('clusters.id', ondelete='CASCADE'), primary_key=True)
     review_id: Mapped[int] = mapped_column(ForeignKey('reviews.id', ondelete='CASCADE'), primary_key=True)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
+    review: Mapped['Review'] = relationship(lazy='joined')
 
 
 class LoginGuard(Base):
@@ -273,3 +299,50 @@ class GeneratedTask(Base):
     task_id: Mapped[int] = mapped_column(
         ForeignKey('tasks.id', ondelete='CASCADE'), primary_key=True
     )
+
+
+class AnalysisJob(Base):
+    __tablename__ = 'analysis_jobs'
+    __table_args__ = (
+        UniqueConstraint('project_id', 'scheduled_hour', name='uq_analysis_job_scheduled_hour'),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey('projects.id', ondelete='CASCADE'), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, index=True)
+    scheduled_hour: Mapped[str | None] = mapped_column(String(13), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(32), nullable=False)
+    started_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    finished_at: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    processed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    imported: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    skipped: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    error: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    feed_finished: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    feed_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
+class AppSetting(Base):
+    __tablename__ = 'app_settings'
+
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class TaskCustomization(Base):
+    __tablename__ = 'task_customizations'
+
+    task_id: Mapped[int] = mapped_column(ForeignKey('tasks.id', ondelete='CASCADE'), primary_key=True)
+    manual: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    fields: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class DismissedTask(Base):
+    __tablename__ = 'dismissed_ai_tasks'
+
+    project_id: Mapped[int] = mapped_column(ForeignKey('projects.id', ondelete='CASCADE'), primary_key=True)
+    signature: Mapped[str] = mapped_column(String(64), primary_key=True)

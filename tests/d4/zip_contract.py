@@ -20,11 +20,15 @@ P = "/api/projects"
 def api(tmp_path, monkeypatch):
     assert Path(database.__file__).resolve() == Path.cwd() / "backend/database.py"
     from backend import seed
+    from backend.services import import_reviews
     assert Path.cwd() == TEAM and hasattr(database, "get_session_local")
     fixture = Path(os.environ.get("D4_ZIP_DATA", TEAM / "tests/d4/fixtures")).resolve()
     assert len(json.loads((fixture / "sample_reviews.json").read_text())) == 3
     assert len(json.loads((fixture / "sample_tasks.json").read_text())) == 1
     monkeypatch.setattr(seed, "DATA_DIR", fixture)
+    monkeypatch.setattr(import_reviews, "_store_json",
+                        lambda *args, **kwargs: {"results": [{"trackId": 8401}]})
+    monkeypatch.setenv("REVIEWPULSE_SCHEDULER", "0")
     monkeypatch.delenv("DATABASE_URL", raising=False)
     monkeypatch.setattr(database, "DB", tmp_path / "isolated.db")
     with TestClient(app, headers=owner_headers()) as client:

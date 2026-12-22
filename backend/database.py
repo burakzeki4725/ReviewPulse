@@ -1,5 +1,6 @@
 import os
 from functools import lru_cache
+from hashlib import sha256
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import selectinload
 from sqlalchemy.pool import NullPool
@@ -33,6 +34,8 @@ def get_database_url() -> str:
     """Use DATABASE_URL (e.g. PostgreSQL in production) or local SQLite DB path."""
     env_url = os.getenv('DATABASE_URL')
     if env_url:
+        if env_url.startswith(('postgres://', 'postgresql://')):
+            return 'postgresql+psycopg://' + env_url.split('://', 1)[1]
         return env_url
     return f'sqlite:///{Path(DB).as_posix()}'
 
@@ -48,7 +51,13 @@ def _engine(url):
 
 
 def get_session_local():
-    return sessionmaker(bind=get_engine(), autoflush=False, autocommit=False, expire_on_commit=False)
+    from .locks import locked_connection
+
+    connection = locked_connection.get()
+    if connection is not None and connection.invalidated:
+        raise RuntimeError('Database connection holding the project lock was lost')
+    bind = connection if connection is not None else get_engine()
+    return sessionmaker(bind=bind, autoflush=False, expire_on_commit=False)
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -76,10 +85,12 @@ def get_saved_analyses(project_id=1):
         return project_analyses(db, project_id)
 
 
-def project_analyses(db, project_id):
+def project_analyses(db, project_id, *, current_only=False):
     from .models import AnalysisResult, Review
-    rows = db.scalars(select(AnalysisResult).join(Review).where(
-        Review.project_id == project_id).order_by(AnalysisResult.review_id))
+    query = select(AnalysisResult).join(Review).where(Review.project_id == project_id)
+    if current_only:
+        query = query.where(Review.status == 'Analysed')
+    rows = db.scalars(query.order_by(AnalysisResult.review_id))
     return [Analysis.model_validate(r).model_copy(update={"id": None}) for r in rows]
 
 
@@ -188,16 +199,26 @@ def get_tasks(project_id=1):
         return [Task.model_validate(t) for t in _project_tasks(db, project_id)]
 
 
+def task_signature(category, review_ids):
+    evidence = ','.join(str(i) for i in sorted(review_ids))
+    return sha256(f'{category}:{evidence}'.encode()).hexdigest()
+
+
 def _upsert_tasks(db, project_id, tasks, *, reconcile=False):
-    from .models import Cluster, ClusterSource, Review, GeneratedTask, Task as Card
+    from .models import Cluster, ClusterSource, Review, DismissedTask, GeneratedTask, Task as Card
     existing = _project_tasks(db, project_id)
     managed = set(db.scalars(select(GeneratedTask.task_id).join(Card).where(
         Card.project_id == project_id))) if reconcile else set()
+    dismissed = set(db.scalars(select(DismissedTask.signature).where(
+        DismissedTask.project_id == project_id))) if reconcile else set()
     saved = []
     claimed = set()
     for task in tasks:
         ids = set(task.review_ids)
-        candidates = [c for c in existing if c.category == task.category and c.cluster_id]
+        if dismissed and task_signature(task.category, ids) in dismissed:
+            continue
+        candidates = [c for c in existing if c.category == task.category and c.cluster_id
+                      and not (c.customization and c.customization.manual)]
         matches = [c for c in candidates if set(c.review_ids) == ids]
         if not matches:
             matches = [c for c in candidates if c.review_ids and set(c.review_ids) < ids]
@@ -266,6 +287,8 @@ def _refresh_remaining_sources(db, card):
     if not remaining:
         # Historical evidence remains traceable even after the last source moves.
         card.description = "Historical task. No current matching sources. Original evidence retained."
+        for row in list(card.cluster.reviews):
+            row.cluster = None
         return
     summary = describe_card(card.id, remaining, [r.analysis for r in remaining])
     card.title = card.cluster.title = summary.title

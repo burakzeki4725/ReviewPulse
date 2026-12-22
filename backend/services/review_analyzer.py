@@ -1,4 +1,3 @@
-import os
 import json
 import time
 import httpx
@@ -357,7 +356,9 @@ def analyze_reviews(reviews: list[Review]) -> list[Analysis]:
 
     profile = current()
     mock = profile.mock_factory if profile else None
-    api_key = "" if mock is not None else os.getenv("GEMINI_API_KEY")
+    from ..settings import gemini_key
+
+    api_key = "" if mock is not None else gemini_key()
 
     if mock is None and not api_key:
         raise IncompleteAnalysis([], [review.id for review in reviews])

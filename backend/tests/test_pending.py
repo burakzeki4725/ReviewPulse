@@ -172,7 +172,18 @@ def test_openapi_and_pending_view_do_not_require_inference(client):
                 project + "/analyses": {"get"}, project + "/analyze": {"post"},
                 project + "/analyses/pending": {"get"}, project + "/analyses/retry": {"post"}}
     expected.update({"/api/auth/register": {"post"}, "/api/auth/login": {"post"},
-                     project + "/members": {"post"}})
+                     project + "/members": {"get", "post"}})
+    expected.update({
+        "/api/auth/me": {"get"}, "/api/admin/users": {"get"},
+        "/api/admin/users/{user_id}": {"patch"}, "/api/admin/gemini-key": {"get", "put"},
+        project: {"get", "patch", "delete"}, project + "/members/{user_id}": {"delete"},
+        project + "/analysis": {"post"}, project + "/jobs": {"get"},
+        project + "/jobs/{job_id}": {"get"}, project + "/reviews/upload": {"post"},
+        project + "/reviews/import": {"post"}, project + "/analytics": {"get"},
+        project + "/reviews/{review_id}/analysis/category": {"patch"},
+        project + "/tasks/export.csv": {"get"}, project + "/tasks/{task_id}": {"get", "patch", "delete"},
+        project + "/tasks/{task_id}/reviews": {"get"},
+    })
     assert {path: set(methods) for path, methods in paths.items()} == expected
     assert client.get(QUEUE).json() == {
         "status": "idle",

@@ -2,23 +2,27 @@
 import os
 import secrets
 import time
+from pathlib import Path
 
 import bcrypt
 import jwt
+from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .database import get_db
+from .database import get_db, get_session_local
+from .locks import project_lock
 from .models import LoginGuard, Project, ProjectMember, User
-from .schemas import LoginRequest, TokenResponse, UserCreate
+from .schemas import LoginRequest, TokenResponse, UserCreate, UserOut
 
 router = APIRouter(prefix="/api/auth")
 bearer = HTTPBearer(auto_error=False)
 ISSUER = "reviewpulse"
 AUDIENCE = "reviewpulse-api"
 TTL = 24 * 60 * 60
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 _KEY = os.getenv("REVIEWPULSE_JWT_SECRET") or secrets.token_urlsafe(48)
 if len(_KEY.encode()) < 32:
     raise RuntimeError("Configure at least 32 random bytes for REVIEWPULSE_JWT_SECRET")
@@ -65,12 +69,12 @@ def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bear
 
 
 def membership(project_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    if not db.get(Project, project_id):
-        raise HTTPException(404, "Project not found")
     member = db.get(ProjectMember, (user.id, project_id))
-    if not member:
-        raise HTTPException(403, "Project membership required")
-    return member
+    if member:
+        return member
+    if db.get(Project, project_id) is None:
+        raise HTTPException(404, "Project not found")
+    raise HTTPException(403, "Project membership required")
 
 
 def owner(member: ProjectMember = Depends(membership)):
@@ -95,25 +99,36 @@ def register(body: UserCreate, response: Response, db: Session = Depends(get_db)
 @router.post("/login", response_model=TokenResponse)
 def login(body: LoginRequest, response: Response, db: Session = Depends(get_db)):
     user = db.query(User).filter_by(email=body.email.strip().lower()).first()
-    now = int(time.time())
-    guard = db.get(LoginGuard, user.id) if user else None
-    if guard and guard.blocked_until > now:
-        raise HTTPException(429, "Sign-in blocked. Try again in 15 minutes")
-    enabled = user and user.active and user.password_hash.startswith("$2")
-    valid = bcrypt.checkpw(body.password.encode(), user.password_hash.encode() if enabled else _DUMMY)
-    if not (enabled and valid):
-        if enabled:
+    if user is None:
+        bcrypt.checkpw(body.password.encode(), _DUMMY)
+        raise unauthorized()
+    user_id = user.id
+    db.close()  # Release the read connection before waiting on a busy login guard.
+    with project_lock(user_id, wait=True, namespace=1358047), get_session_local().begin() as login_db:
+        user = login_db.get(User, user_id)
+        now = int(time.time())
+        guard = login_db.get(LoginGuard, user_id)
+        if guard and guard.blocked_until > now:
+            raise HTTPException(429, "Sign-in blocked. Try again in 15 minutes")
+        enabled = user and user.active and user.password_hash.startswith("$2")
+        valid = bcrypt.checkpw(body.password.encode(), user.password_hash.encode() if enabled else _DUMMY)
+        if enabled and valid:
+            if guard:
+                login_db.delete(guard)
+        elif enabled:
             if not guard:
-                guard = LoginGuard(user_id=user.id, failures=0)
-                db.add(guard)
+                guard = LoginGuard(user_id=user_id, failures=0)
+                login_db.add(guard)
             guard.failures += 1
             if guard.failures >= 5:
                 guard.failures = 0
                 guard.blocked_until = now + 900
-            db.commit()
+    if not (enabled and valid):
         raise unauthorized()
-    if guard:
-        db.delete(guard)
-        db.commit()
     response.headers["Cache-Control"] = "no-store"
-    return TokenResponse(access_token=issue_token(user.id))
+    return TokenResponse(access_token=issue_token(user_id))
+
+
+@router.get('/me', response_model=UserOut)
+def read_account(user: User = Depends(current_user)):
+    return user

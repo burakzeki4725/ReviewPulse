@@ -14,3 +14,5 @@ def offline(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "DB", tmp_path / "offline.db")
     monkeypatch.setattr(review_analyzer.genai, "Client", block_client)
     monkeypatch.setenv("GEMINI_API_KEY", "offline-only")
+    monkeypatch.setenv("REVIEWPULSE_SCHEDULER", "0")
+    monkeypatch.delenv("REVIEWPULSE_SETTINGS_KEY", raising=False)

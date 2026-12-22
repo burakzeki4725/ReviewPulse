@@ -30,7 +30,7 @@ TEAM_PLAN.md        Who owns which files and the 10-day plan
 API_CONTRACT.md     Data formats shared by frontend, backend and AI modules
 ```
 
-> **Local demo only.** Project 1 uses synthetic data and has no authentication. Keep both servers on loopback. Do not upload real reviews or expose the app publicly. See the [final validation](FINAL_VALIDATION.md), [integration guide](INTEGRATION_GUIDE.md), [test results](TEST_REPORT.md), [accuracy report](ACCURACY_REPORT.md) and [requirements review](REQUIREMENTS_REVIEW.md).
+> **Local demo.** SQLite seeds synthetic project 1 on an empty database. Set `REVIEWPULSE_DEMO_PASSWORD` before first startup to sign in as `pm@reviewpulse.local`, or register and create a project. See the [final validation](FINAL_VALIDATION.md), [integration guide](INTEGRATION_GUIDE.md), [test results](TEST_REPORT.md), [accuracy report](ACCURACY_REPORT.md) and [requirements review](REQUIREMENTS_REVIEW.md).
 
 ---
 
@@ -62,6 +62,24 @@ Open [Board](http://127.0.0.1:3001/board), [Reviews](http://127.0.0.1:3001/revie
 3. Keep credentials private.
 
 The command above sets an empty key to disable live inference. New databases start with no analyses or tasks. Without a key, Analyze Reviews returns 503 and queues the reviews. A retry also needs credentials. To enable a separately approved live run, configure `GEMINI_API_KEY` in the backend environment or an ignored root `.env`, restart without the empty override and use the Board action once. Only the API base belongs in frontend configuration. Model selection currently uses `MODEL_NAMES` in the analyzer. The starter's `GEMINI_MODEL` placeholder has no effect. Never commit secrets.
+
+## Backend runtime and backup
+
+SQLite is the default. Use `DATABASE_URL=postgresql+psycopg://…` with PostgreSQL 14 or later for deployment. Configure a shared `REVIEWPULSE_JWT_SECRET` of at least 32 bytes across API processes. Set `REVIEWPULSE_SEED_DEMO=0` for a clean local database. Relational databases from `dev` receive additive tables on startup. Back up earlier non-relational databases before converting them to the relational schema.
+
+APScheduler queues enabled App Store projects once per UTC hour, retries scheduling busy projects every five minutes within that hour, and recovers imported or pending reviews even when a project's storefront sync is disabled. Workers poll durable jobs every three seconds. Set `REVIEWPULSE_APP_STORE_COUNTRY` to a two-letter storefront code such as `us` or `tr`. Set `REVIEWPULSE_SCHEDULER=0` on API workers that should leave execution to another instance. Keep the scheduler enabled on at least one instance. PostgreSQL workers coordinate via advisory locks. SQLite workers must share the same local database and its `.locks` directory on a filesystem that supports POSIX file locking.
+
+To manage Gemini credentials through the admin API, generate a Fernet key with `python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` and store it as `REVIEWPULSE_SETTINGS_KEY` in the backend secret store. Share it across workers and include it in the recovery procedure. A configured encrypted key takes precedence over `GEMINI_API_KEY`. Grant the Administrator role to an existing active account with `python -m backend.admin user@example.org` after startup. Use HTTPS between clients and the deployed API. Set `REVIEWPULSE_CORS_ORIGINS` to the comma-separated HTTPS frontend origins when deploying across origins.
+
+SQLite takes a daily online snapshot in `backups/` beside the database. Configure `REVIEWPULSE_BACKUP_DIR` to back up to a private durable volume. PostgreSQL requires this setting and compatible `pg_dump` and `pg_restore` binaries on the worker. The scheduler checks for the day's snapshot at startup and every 15 minutes. Store recovery copies and the settings encryption key separately. Run a restore against an isolated target and verify project data before switching database traffic.
+
+```bash
+python -m backend.services.backup backup /path/to/private-backups
+python -m backend.services.backup restore /path/to/private-backups/reviewpulse-YYYY-MM-DD.sqlite3 /path/to/fresh.sqlite3
+python -m backend.services.backup restore /path/to/private-backups/reviewpulse-YYYY-MM-DD.dump 'postgresql://user@host/fresh_db'
+```
+
+Create the empty PostgreSQL target before restoring. The PostgreSQL restore runs in one transaction. To run the integration suite against PostgreSQL, set `REVIEWPULSE_TEST_POSTGRES_URL` to a dedicated test server connection with permission to create and drop temporary databases, then run `python -m pytest -q backend/tests/test_backend_integration.py`. See the [backend HTTP contracts](API_CONTRACT.md#project-scoped-backend-integration).
 
 ## 🧪 Offline checks
 

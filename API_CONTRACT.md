@@ -57,21 +57,31 @@ All successful demo operations return HTTP 200. Calls are synchronous. Board rea
 
 A partially successful run writes completed analyses and pending IDs together. The board is rebuilt after a complete run. The previous board remains visible while reviews are pending. There is no automatic polling, durable distributed lock or automatic hourly retry. An ambiguous cluster match returns 409 and rolls back the publication, including analyses, tasks and pending cleanup. See [integration guide](INTEGRATION_GUIDE.md).
 
-## Proposed team API · subject to agreement
+## Project-scoped backend integration
 
-These are retained from the starter contract and design. Teammates' additional implementations are unverified here.
+Project routes use `/api/projects/{project_id}` as the base path. Registered active users send a Bearer token. Project owners can change project data, manage members, import reviews, queue analysis, correct categories and edit or delete tasks. Project members can read project data, create tasks and move cards. Global administrators have separate permissions and need project membership to access project data.
 
-| Method | Proposed path | Purpose |
+| Method and path | Access | Request and result |
 |---|---|---|
-| POST | `/api/auth/register`, `/api/auth/login` | Email and password, session token |
-| GET, POST | `/api/projects` | List and create projects |
-| POST | `/api/projects/{id}/reviews/upload` | Multipart CSV or JSON |
-| POST | `/api/projects/{id}/reviews/import` | App Store import job |
-| GET | `/api/projects/{id}/jobs/{job_id}` | Check job status |
-| GET | `/api/projects/{id}/reviews` | Filters and pagination |
-| POST | `/api/projects/{id}/analysis` | Proposed background analysis path |
-| GET, POST | `/api/projects/{id}/tasks` | List and create tasks |
-| PATCH, DELETE | `/api/projects/{id}/tasks/{task_id}` | Edit or delete a task |
-| GET | `/api/projects/{id}/analytics` | Distribution and trends |
+| `GET /api/auth/me` | Active user | Current user with `id`, `email`, `active` and `is_admin` |
+| `GET`, `POST /api/projects` | Active user | Membership list or create a project from `name`, `app_id` and optional `auto_import`. The server checks the App Store ID in the configured storefront. |
+| `GET`, `PATCH`, `DELETE /` | Member to read, owner to write | Project details, rename or change `auto_import`, and cascade deletion |
+| `GET`, `POST /members`, `DELETE /members/{user_id}` | Member to read, owner to write | Member roster, add a registered email as Owner or Developer, or remove another member |
+| `POST /reviews/upload` | Owner | Multipart `file`, CSV or a JSON array, up to 10 MB. HTTP 202 with `job_id`, `imported`, `updated` and `skipped`. |
+| `POST /reviews/import` | Owner | Queue a fetch from the public Apple RSS feed. HTTP 202 with `job_id`. |
+| `POST /analysis` | Owner | Queue incremental analysis and recovery. HTTP 202 with `job_id`. |
+| `GET /jobs`, `GET /jobs/{job_id}` | Member | Recent jobs or one job. Includes `status`, timestamps, `processed`, import counts, `error` and `feed_error`. |
+| `GET /reviews` | Member | Existing ID-ordered response without filters. Optional `rating` (repeat for multiple values), `category`, `sentiment`, `start_date`, `end_date`, `app_version`, `page` and `page_size` enable date-descending pagination. |
+| `PATCH /reviews/{review_id}/analysis/category` | Owner | Body with `category`. Returns `Analysis` with `user_edited` set. |
+| `GET`, `POST /tasks` | Member | List or create tasks. List filters are `category`, `priority`, `assignee_id` and `search`. |
+| `GET`, `PATCH`, `DELETE /tasks/{task_id}` | Member to read, owner to write | Read, edit fields, assign an active project member, set or clear a `YYYY-MM-DD` deadline, or delete the card. |
+| `GET /tasks/{task_id}/reviews`, `GET /tasks/export.csv` | Member | Ordered original source reviews, or CSV with the same filters as the task list |
+| `GET /analytics` | Member | `start_date` and `end_date` are optional. Returns processed count, category counts, negative ratio, average rating, top clusters, weekly sentiment and ratings by version. |
+| `GET /api/admin/users`, `PATCH /api/admin/users/{user_id}` | Administrator | Account list and activation or deactivation. Send `active` as a boolean. |
+| `GET`, `PUT /api/admin/gemini-key` | Administrator | Read the key source or rotate with a body containing `key`. The server returns HTTP 204 after storing the encrypted value. |
 
-Proposed protected requests use Bearer JWT with server-side membership and role checks, 401/403 errors and project-scoped data. The design suggests 202 with job_id and later polling. Agree on project_id, cluster_id, analysis status, user overrides, deletion, evidence, member and admin interfaces before migrating. Existing service functions are operational. See [service boundaries](INTEGRATION_GUIDE.md).
+Upload accepts `rating`, `text` and an ISO date or timestamp. Optional fields include `title`, `app_version`, `country`, `source`, `external_id` or `id`, and an import-only alias (`reviewer_nickname`, `nickname`, `userName`, or `author`). Rating must be an integer from 1 through 5. Rows with missing text, invalid fields, or unchanged duplicates count as skipped. Without a source ID, the normalized rating, title, text and date identify identical uploads. Supply a stable source ID to update an earlier review. An upload marked `source=app_store` with the Apple review ID can match the same review from the feed. Omitted optional fields retain their previous values on updates. If a known nickname is missing, edits to its title or text are skipped so the original mask remains valid. Authorized project members can read original review text. The nickname field is excluded from HTTP responses and Gemini input uses the AI privacy hook.
+
+Poll `GET /jobs/{job_id}` after a 202. Job statuses are `queued`, `running`, `success`, `pending` and `failed`. A job can report a `feed_error` and still recover previously stored reviews. Refresh reviews, analyses, pending IDs, tasks and analytics on terminal statuses. The upload frontend must send `FormData` and let the browser set the multipart boundary. Handle 204 without parsing JSON. HTTP 409 during another project operation can be retried after the job finishes. For a changed snapshot use `POST /analysis` to recover incrementally. The existing synchronous `/analyze`, `/analyses/retry` and task `/status` endpoints retain their contracts.
+
+Deleting a task keeps its reviews. Deleting an AI task suppresses the same category and evidence set in later publications. New evidence can qualify for a new task. Manual task title, description, category and priority overrides stay visible after AI reconciliation. Assignments, deadlines and board status remain editable. See [runtime and backup](README.md#backend-runtime-and-backup) and [AI service contracts](AI_INTEGRATION.md).

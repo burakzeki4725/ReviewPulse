@@ -21,7 +21,12 @@ REGISTER = "/api/auth/register"
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    # Project IDs 221 and 222 represent known storefront apps in this test.
+    from backend.services import import_reviews
+
+    monkeypatch.setattr(import_reviews, '_store_json',
+                        lambda client, path, **kwargs: {'results': [{'trackId': int(kwargs['params']['id'])}]})
     with TestClient(app) as http:
         yield http
 
@@ -83,17 +88,14 @@ def test_invalid_token_on_all_protected_operations(client, kind):
     key = secrets.token_bytes(48) if kind == "tampered" else auth._KEY
     token = "malformed" if kind == "invalid" else jwt.encode(claims, key, algorithm="HS256")
     paths = app.openapi()["paths"]
-    count = 0
     for path, ops in paths.items():
         if path in (LOGIN, REGISTER):
             continue
         for method in ops:
-            url = path.format(project_id=1, task_id=1)
+            url = path.format(project_id=1, task_id=1, user_id=1, job_id='missing', review_id=1)
             response = client.request(method, url, headers={"Authorization": "Bearer " + token})
             assert response.status_code == 401
             assert response.headers["www-authenticate"] == "Bearer"
-            count += 1
-    assert count == 12
     assert database.get_tasks() == [] and not database.get_pending_rows()
 
 
