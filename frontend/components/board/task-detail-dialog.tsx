@@ -17,7 +17,7 @@ import { deleteTask, getReviewResults, updateTask } from '@/lib/api';
 import { useProject } from '@/components/project-bar';
 import type { Analysis, Review, Sentiment, Task } from '@/lib/types';
 import { useData } from '@/lib/use-data';
-import { cn } from '@/lib/utils';
+import { cn, dayOf } from '@/lib/utils';
 
 const sentimentStyle: Record<Sentiment, string> = {
   Positive: 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200',
@@ -193,7 +193,7 @@ function ReviewItem({ review, analysis }: { review: Review; analysis?: Analysis 
             <Star key={i} className={cn('h-3 w-3', i < review.rating ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground/40')} />
           ))}
         </span>
-        <span>{review.date}</span>
+        <span>{dayOf(review.date)}</span>
         <span>v{review.app_version}</span>
         <span>{review.country}</span>
         {analysis && <Badge className={cn('border-transparent text-xs', sentimentStyle[analysis.sentiment])}>{analysis.sentiment}</Badge>}

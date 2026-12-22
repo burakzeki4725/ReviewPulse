@@ -4,6 +4,7 @@
 
 import { getReviewResults, getTasks } from '@/lib/api';
 import { CATEGORIES, SENTIMENTS } from '@/lib/types';
+import { dayOf } from '@/lib/utils';
 import { useData } from '@/lib/use-data';
 import { SummaryCards } from '@/components/summary-cards';
 import { CategoryChart, RatingChart, SentimentChart, TrendChart } from '@/components/analytics/charts';
@@ -17,8 +18,9 @@ async function loadAnalytics() {
 
   const byDay = new Map<string, { count: number; total: number }>();
   for (const r of reviews) {
-    const d = byDay.get(r.date) ?? { count: 0, total: 0 };
-    byDay.set(r.date, { count: d.count + 1, total: d.total + r.rating });
+    const day = dayOf(r.date);
+    const d = byDay.get(day) ?? { count: 0, total: 0 };
+    byDay.set(day, { count: d.count + 1, total: d.total + r.rating });
   }
 
   return {
