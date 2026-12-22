@@ -9,7 +9,7 @@ import { ChevronLeft, ChevronRight, Search, Star } from 'lucide-react';
 import { getReviewResults, getTasks } from '@/lib/api';
 import { CATEGORIES, SENTIMENTS, type Analysis, type Review } from '@/lib/types';
 import { useData } from '@/lib/use-data';
-import { cn } from '@/lib/utils';
+import { cn, dayOf } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '@/components/states';
@@ -47,8 +47,8 @@ export default function ReviewsPage() {
     const q = filters.q.trim().toLowerCase();
     return data.reviews
       .filter((r) => !filters.rating || r.rating === Number(filters.rating))
-      .filter((r) => !filters.from || r.date >= filters.from)
-      .filter((r) => !filters.to || r.date <= filters.to)
+      .filter((r) => !filters.from || dayOf(r.date) >= filters.from)
+      .filter((r) => !filters.to || dayOf(r.date) <= filters.to)
       .filter((r) => !q || `${r.title} ${r.text}`.toLowerCase().includes(q))
       .filter((r) => {
         if (!filters.category && !filters.sentiment) return true;
@@ -79,8 +79,8 @@ export default function ReviewsPage() {
               <Input className="w-56 pl-8" placeholder="Search text" value={filters.q} onChange={(e) => set('q')(e.target.value)} />
             </label>
             <Select label="Rating" value={filters.rating} onChange={set('rating')} options={['5', '4', '3', '2', '1']} format={(o) => `${o}★`} />
-            <Select label="Category" value={filters.category} onChange={set('category')} options={CATEGORIES} />
-            <Select label="Sentiment" value={filters.sentiment} onChange={set('sentiment')} options={SENTIMENTS} />
+            <Select label="Category" value={filters.category} onChange={set('category')} options={CATEGORIES} disabled={!data.analyses.size && !filters.category} />
+            <Select label="Sentiment" value={filters.sentiment} onChange={set('sentiment')} options={SENTIMENTS} disabled={!data.analyses.size && !filters.sentiment} />
             <label className="flex flex-col gap-1">
               <span className="text-muted-foreground">From</span>
               <Input type="date" className="w-40" value={filters.from} onChange={(e) => set('from')(e.target.value)} />
@@ -98,7 +98,8 @@ export default function ReviewsPage() {
 
           <p className="text-sm text-muted-foreground">
             {filtered.length} of {data.reviews.length} reviews
-            {(filters.category || filters.sentiment) && ' · category and sentiment filters show analyzed reviews only'}
+            {!data.analyses.size && ' · category and sentiment filters become available after the first analysis'}
+            {data.analyses.size > 0 && (filters.category || filters.sentiment) && ' · category and sentiment filters show analyzed reviews only'}
           </p>
 
           {filtered.length === 0 ? (
@@ -156,7 +157,7 @@ function ReviewRow({
 }) {
   return (
     <tr className="align-top">
-      <td className="whitespace-nowrap px-3 py-3 text-muted-foreground">{r.date}</td>
+      <td className="whitespace-nowrap px-3 py-3 text-muted-foreground">{dayOf(r.date)}</td>
       <td className="px-3 py-3">
         <span className="flex" aria-label={`${r.rating} out of 5 stars`}>
           {Array.from({ length: 5 }, (_, i) => (
@@ -207,17 +208,19 @@ function Select<T extends string>({
   onChange,
   options,
   format = (o) => o,
+  disabled = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: readonly T[];
   format?: (o: T) => string;
+  disabled?: boolean;
 }) {
   return (
     <label className="flex flex-col gap-1">
       <span className="text-muted-foreground">{label}</span>
-      <select className="h-9 rounded-md border bg-background px-2" value={value} onChange={(e) => onChange(e.target.value)}>
+      <select className="h-9 rounded-md border bg-background px-2 disabled:cursor-not-allowed disabled:opacity-50" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
         <option value="">All</option>
         {options.map((o) => (
           <option key={o} value={o}>
