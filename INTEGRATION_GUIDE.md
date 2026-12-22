@@ -111,7 +111,7 @@ Submission relative to dev `a4ef4b9`. A dot marks the repository root. Generated
 | Modified | `frontend/app/(app)/board` | `page.tsx` |
 | Modified | `frontend/app/(app)` | `layout.tsx` |
 | Modified | `frontend/app/(app)/reviews` | `page.tsx` |
-| Modified | `frontend/lib` | `api.ts`, `mock.ts`, `types.ts`, `use-data.ts` |
+| Modified | `frontend/lib` | `api.ts`, `types.ts`, `use-data.ts` |
 | Modified | `frontend` | `package-lock.json`, `package.json` |
 | Added | `.` | `.coveragerc`, `ACCURACY_REPORT.md`, `FINAL_VALIDATION.md`, `INTEGRATION_GUIDE.md`, `PERFORMANCE_REPORT.md`, `REQUIREMENTS_REVIEW.md`, `TEST_REPORT.md`, `THIRD_PARTY_NOTICES.md` |
 | Added | `backend` | `benchmark_ai.py`, `conftest.py`, `evaluate_ai.py`, `requirements-dev.txt`, `test_accuracy.py`, `test_api.py`, `test_cluster_expansion.py`, `test_clustering.py`, `test_database.py`, `test_fallback.py`, `test_gemini.py`, `test_pipeline.py`, `test_review_analyzer.py`, `test_task_generator.py`, `test_timeout.py` |

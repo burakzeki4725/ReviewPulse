@@ -1,73 +1,131 @@
-> **D4 integration update · 16 December 2026.** Use the [current validation and sign-in guide](tests/d4/README.md). The earlier snapshot below predates the fixes.
-
 # 🚀 ReviewPulse
 
 **An Autonomous AI Assistant for App Store Review Analysis & Task Assignment**
 
-ReviewPulse groups related feedback and turns recurring problems and feature requests into Kanban tasks. This branch connects the AI pipeline to the team's App Router UI and a single-project FastAPI demo.
+ReviewPulse collects App Store reviews, analyzes them with Google Gemini, groups similar complaints and turns recurring problems into prioritized Kanban tasks for the development team.
 
 ---
 
 ## ✨ Key Features
-- **AI analysis** uses Gemini to categorize reviews and infer sentiment, a signed score and an evidence-based possible cause. Insufficient evidence cannot generate a card.
-- **Task generation** groups similar findings and creates a prioritized card for at least three related reviews. Matching cards retain workflow state.
-- **Board** runs analysis, displays its summary and retries pending reviews. Status buttons persist changes in SQLite. Drag-and-drop is a separate frontend milestone.
-- **Reviews and Analytics** read saved API results. Pending reviews stay out of current sentiment and category counts.
+- **Review collection:** recent reviews are fetched from the App Store every hour, or imported from a CSV or JSON file (up to 10 MB).
+- **AI analysis:** Gemini assigns a category, a sentiment with a score, and a possible root cause. Reviews without enough evidence do not produce tasks.
+- **Task generation:** at least three related reviews become one prioritized task. Each task links back to the reviews behind it.
+- **Kanban board:** drag cards between To Do, In Progress and Resolved, filter them, and set an assignee and a deadline.
+- **Analytics:** category, sentiment, rating and daily trend charts.
+- **Accounts and projects:** registration, sign-in, several projects per user, and Owner and Developer roles.
 
 ## 🛠️ Tech Stack
-- **Backend:** Python, FastAPI
-- **Frontend:** Next.js (React, TypeScript, Tailwind CSS)
-- **AI / LLM:** Google Gemini API
-- **Database:** SQLite (local development)
+- **Backend:** Python, FastAPI, SQLAlchemy, APScheduler
+- **Frontend:** Next.js (React, TypeScript, Tailwind CSS), Recharts, @hello-pangea/dnd
+- **AI / LLM:** Google Gemini API, called only from the backend
+- **Database:** SQLite for local development, PostgreSQL 14+ for deployment
 
 ## 📁 Project Structure
 ```
-backend/            FastAPI app, database, schemas, tests
-backend/services/   AI modules: review analysis, clustering, task generation
-frontend/           Next.js user interface
-data/               20 demo reviews and a separate 30-case evaluation dataset
-TEAM_PLAN.md        Who owns which files and the 10-day plan
-API_CONTRACT.md     Data formats shared by frontend, backend and AI modules
+backend/              FastAPI app: routes, models, authentication, tests
+backend/services/     Review import, AI analysis, clustering, tasks, jobs, backup
+frontend/app/         Pages: board, reviews, analytics
+frontend/components/  Board, reviews, analytics and shared UI components
+frontend/lib/         API client, shared types, data loading
+data/                 20 synthetic sample reviews and an evaluation dataset
+tests/                D4 acceptance checks and Locust load tests
 ```
-
-> **Local demo.** SQLite seeds synthetic project 1 on an empty database. Set `REVIEWPULSE_DEMO_PASSWORD` before first startup to sign in as `pm@reviewpulse.local`, or register and create a project. See the [final validation](FINAL_VALIDATION.md), [integration guide](INTEGRATION_GUIDE.md), [test results](TEST_REPORT.md), [accuracy report](ACCURACY_REPORT.md) and [requirements review](REQUIREMENTS_REVIEW.md).
 
 ---
 
-## 💻 Setup and Local Installation
+## 💻 Setup
 
-Use Python 3.10+ and Node.js 20.9+ (Node.js 22 or newer recommended). The integration checks used Python 3.14 and Node.js 26. Run from the repository root on a checkout containing the AI changes. These POSIX commands reserve separate ports for the integration copy.
+Requirements: Python 3.10+ and Node.js 20.9+ (22 or newer recommended).
 
-1. Start the backend in the first terminal.
+```bash
+git clone https://github.com/burakzeki4725/ReviewPulse.git
+cd ReviewPulse
+git checkout dev
+```
 
+**1. Backend** (first terminal, in the project root)
+
+Windows (Command Prompt):
+```bat
+python -m venv .venv
+.venv\Scripts\activate
+python -m pip install -r backend/requirements.txt
+python -m uvicorn backend.main:app --port 8000
+```
+
+macOS / Linux:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt
-GEMINI_API_KEY='' python -m uvicorn backend.main:app --host 127.0.0.1 --port 8001
+python -m pip install -r backend/requirements.txt
+python -m uvicorn backend.main:app --port 8000
 ```
 
-Use [health](http://127.0.0.1:8001/health) and [API docs](http://127.0.0.1:8001/docs). The default database is `backend/reviewpulse.db`. Set `REVIEWPULSE_DB` to a new file for a fresh run. Existing cards are preserved.
+Wait for `Uvicorn running on http://127.0.0.1:8000`. The API documentation is at http://127.0.0.1:8000/docs.
 
-2. Start the frontend in a second terminal.
+**2. Frontend** (second terminal)
 
 ```bash
 cd frontend
 npm ci
-NEXT_PUBLIC_API_URL=http://127.0.0.1:8001 npm run dev -- --hostname 127.0.0.1 --port 3001
+npm run dev
 ```
 
-Open [Board](http://127.0.0.1:3001/board), [Reviews](http://127.0.0.1:3001/reviews) and [Analytics](http://127.0.0.1:3001/analytics). The API base defaults to port 8000 when omitted. Set it **before building** for production mode. The server accepts loopback browser origins on ports 3000 and 3001.
+Open http://localhost:3000.
 
-3. Keep credentials private.
+**3. First use**
 
-The command above sets an empty key to disable live inference. New databases start with no analyses or tasks. Without a key, Analyze Reviews returns 503 and queues the reviews. A retry also needs credentials. To enable a separately approved live run, configure `GEMINI_API_KEY` in the backend environment or an ignored root `.env`, restart without the empty override and use the Board action once. Only the API base belongs in frontend configuration. Model selection currently uses `MODEL_NAMES` in the analyzer. The starter's `GEMINI_MODEL` placeholder has no effect. Never commit secrets.
+1. Choose **Create an account**. Passwords need at least 8 characters with a letter and a digit.
+2. Choose **New project** and enter the numeric ID from the app's App Store link, for example `apps.apple.com/…/id310633997` → `310633997`. The ID must belong to a real app in the configured storefront.
+3. Recent App Store reviews arrive automatically within a few minutes. To use the sample data, upload `data/sample_reviews.csv` on the **Reviews** page.
+4. With a Gemini key configured, choose **Analyze Reviews** on the **Board**.
+
+### Environment variables
+
+Copy `.env.example` to `.env` in the project root and restart the backend after any change. Never commit `.env`.
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Enables AI analysis. Without it, reviews are saved but wait for analysis. | empty |
+| `REVIEWPULSE_APP_STORE_COUNTRY` | Two-letter storefront to read reviews from | `us` |
+| `REVIEWPULSE_DEMO_PASSWORD` | Set before the first start to sign in to the seeded demo project as `pm@reviewpulse.local` | empty |
+| `NEXT_PUBLIC_API_URL` | API address for the frontend, in `frontend/.env.local`. Set it before `npm run build`. | `http://127.0.0.1:8000` |
+
+> **Quota:** new projects import App Store reviews automatically, and imported reviews are analyzed as soon as a key is configured. A popular app can bring in hundreds of reviews.
+
+---
+
+## 🖥️ Frontend
+
+| Page | What it does |
+| --- | --- |
+| **Board** `/board` | Runs the analysis, retries pending reviews, and shows tasks on a drag-and-drop board. Selecting a card opens its source reviews, assignee and deadline. |
+| **Reviews** `/reviews` | Searchable, filterable table with 25 reviews per page, file upload, and manual category correction. Corrected rows are marked **Edited** and survive re-analysis. |
+| **Analytics** `/analytics` | Summary figures and four charts. |
+
+The bar above every page switches between projects and creates new ones. Uploading files, running the analysis, correcting categories and changing a task's assignee or deadline require the **Owner** role. Every member can move cards.
+
+Where to make changes:
+
+- `lib/api.ts` is the only file that calls the backend. Pages use its functions instead of `fetch`.
+- `lib/types.ts` mirrors `backend/schemas.py`. Change both in the same pull request.
+- `lib/use-data.ts` handles loading, errors and refreshing open pages.
+
+Production build:
+
+```bash
+cd frontend
+npm run build
+npm start
+```
+
+---
 
 ## Backend runtime and backup
 
 SQLite is the default. Use `DATABASE_URL=postgresql+psycopg://…` with PostgreSQL 14 or later for deployment. Configure a shared `REVIEWPULSE_JWT_SECRET` of at least 32 bytes across API processes. Set `REVIEWPULSE_SEED_DEMO=0` for a clean local database. Relational databases from `dev` receive additive tables on startup. Back up earlier non-relational databases before converting them to the relational schema.
 
-APScheduler queues enabled App Store projects once per UTC hour, retries scheduling busy projects every five minutes within that hour, and recovers imported or pending reviews even when a project's storefront sync is disabled. Workers poll durable jobs every three seconds. Set `REVIEWPULSE_APP_STORE_COUNTRY` to a two-letter storefront code such as `us` or `tr`. Set `REVIEWPULSE_SCHEDULER=0` on API workers that should leave execution to another instance. Keep the scheduler enabled on at least one instance. PostgreSQL workers coordinate via advisory locks. SQLite workers must share the same local database and its `.locks` directory on a filesystem that supports POSIX file locking.
+APScheduler queues enabled App Store projects once per UTC hour, retries scheduling busy projects every five minutes within that hour, and recovers imported or pending reviews even when a project's storefront sync is disabled. Workers poll durable jobs every three seconds. Set `REVIEWPULSE_APP_STORE_COUNTRY` to a two-letter storefront code such as `us` or `tr`. Set `REVIEWPULSE_SCHEDULER=0` on API workers that should leave execution to another instance. Keep the scheduler enabled on at least one instance. PostgreSQL workers coordinate via advisory locks. SQLite workers must share the same local database and its `.locks` directory on a local filesystem. Windows, macOS and Linux are supported.
 
 To manage Gemini credentials through the admin API, generate a Fernet key with `python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'` and store it as `REVIEWPULSE_SETTINGS_KEY` in the backend secret store. Share it across workers and include it in the recovery procedure. A configured encrypted key takes precedence over `GEMINI_API_KEY`. Grant the Administrator role to an existing active account with `python -m backend.admin user@example.org` after startup. Use HTTPS between clients and the deployed API. Set `REVIEWPULSE_CORS_ORIGINS` to the comma-separated HTTPS frontend origins when deploying across origins.
 
@@ -83,7 +141,10 @@ Create the empty PostgreSQL target before restoring. The PostgreSQL restore runs
 
 ## 🧪 Offline checks
 
+Run these in the activated virtual environment. They do not use Gemini quota.
+
 ```bash
+python -m pip install -r backend/requirements-dev.txt
 python -m compileall -q backend
 python -m pytest -q
 python -m coverage run -m pytest -q
@@ -91,7 +152,13 @@ python -m coverage report
 python -m backend.evaluate_ai
 ```
 
-Use the [browser test instructions](TEST_REPORT.md) for the isolated mock provider and a production frontend build. Direct live scripts, benchmarking and the evaluation live-output flag can spend provider quota.
+The browser test and load test are described in the [D4 validation guide](tests/d4/README.md). Live scripts, benchmarking and the evaluation live-output flag can spend provider quota.
+
+## 📚 Documentation
+
+- [API contract](API_CONTRACT.md) and [AI integration guide](AI_INTEGRATION.md)
+- [AI final report](AI_FINAL_REPORT.md), [accuracy](ACCURACY_REPORT.md) and [performance](PERFORMANCE_REPORT.md)
+- [D4 test plan](tests/d4/PLAN.md) and [requirements review](REQUIREMENTS_REVIEW.md)
 
 ---
 
@@ -115,8 +182,8 @@ To maintain high code quality, this project strictly adheres to a branch-based w
 - **Backend Developer:** Ömer Utku Büyükkılıç
 - **Frontend Developer:** Burak Zeki
 
-## ReviewPulse interface
+## 🙏 Credits
 
-The team reused existing UI components, hooks, theme and configuration for ReviewPulse. All model calls run on the backend. See [third-party notices](THIRD_PARTY_NOTICES.md) for UI sources and terms.
+The interface reuses components, theme and configuration from [DothTrack](https://github.com/bedirhangull/dothtrack-task-managment), and components from shadcn/ui and Aceternity UI. See [third-party notices](THIRD_PARTY_NOTICES.md) for the files and terms.
 
 *This project is being developed as part of the Software Development Plan (SDP) assignment.*
