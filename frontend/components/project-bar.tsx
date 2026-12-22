@@ -5,8 +5,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { FolderPlus } from 'lucide-react';
-import { createProject, getProjects, setActiveProject } from '@/lib/api';
-import type { Project } from '@/lib/types';
+import { createProject, getMe, getMembers, getProjects, setActiveProject } from '@/lib/api';
+import type { Member, Project } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -15,7 +15,16 @@ import { EmptyState, ErrorState, LoadingState } from '@/components/states';
 
 const STORED = 'reviewpulse.project';
 
-type Ctx = { projects: Project[]; active: Project; select: (id: number) => void; openCreate: () => void };
+type Ctx = {
+  projects: Project[];
+  active: Project;
+  select: (id: number) => void;
+  openCreate: () => void;
+  /** Active project's members (empty until loaded). */
+  members: Member[];
+  /** Upload, category correction and task edits are owner-only on the backend. */
+  isOwner: boolean;
+};
 const ProjectContext = createContext<Ctx | null>(null);
 
 export function useProject() {
@@ -29,6 +38,21 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [activeId, setActiveId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [meId, setMeId] = useState<number | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+
+  useEffect(() => {
+    getMe().then((u) => setMeId(u.id)).catch(() => setMeId(null));
+  }, []);
+
+  // Members (and so the user's role) belong to the active project: reload on every switch.
+  useEffect(() => {
+    if (activeId === null) return;
+    let current = true;
+    setMembers([]);
+    getMembers(activeId).then((m) => current && setMembers(m)).catch(() => current && setMembers([]));
+    return () => { current = false; };
+  }, [activeId]);
 
   const select = useCallback((id: number) => {
     setActiveProject(id);
@@ -76,7 +100,16 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const active = projects.find((p) => p.id === activeId) ?? projects[0];
   return (
-    <ProjectContext.Provider value={{ projects, active, select, openCreate: () => setCreating(true) }}>
+    <ProjectContext.Provider
+      value={{
+        projects,
+        active,
+        select,
+        openCreate: () => setCreating(true),
+        members,
+        isOwner: members.some((m) => m.user_id === meId && m.role === 'Owner'),
+      }}
+    >
       {children}
       {dialog}
     </ProjectContext.Provider>

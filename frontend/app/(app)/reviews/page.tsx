@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '@/components/states';
 import UploadReviews from '@/components/reviews/upload-reviews';
+import CategoryEditor from '@/components/reviews/category-editor';
 
 const PAGE_SIZE = 25;
 
@@ -28,7 +29,11 @@ async function loadReviews() {
 }
 
 export default function ReviewsPage() {
-  const { data, error, loading, reload } = useData(loadReviews);
+  const { data, setData, error, loading, reload } = useData(loadReviews);
+
+  // Show a saved correction at once; refreshAnalysisViews() then reloads everything from the server.
+  const saveAnalysis = (updated: Analysis) =>
+    setData((old) => old && { ...old, analyses: new Map(old.analyses).set(updated.review_id, updated) });
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [page, setPage] = useState(1);
 
@@ -112,7 +117,7 @@ export default function ReviewsPage() {
                 </thead>
                 <tbody className="divide-y">
                   {rows.map((r) => (
-                    <ReviewRow key={r.id} review={r} analysis={data.analyses.get(r.id)} pending={data.pending.has(r.id)} task={data.taskOf.get(r.id)} />
+                    <ReviewRow key={r.id} review={r} analysis={data.analyses.get(r.id)} pending={data.pending.has(r.id)} task={data.taskOf.get(r.id)} onSaved={saveAnalysis} />
                   ))}
                 </tbody>
               </table>
@@ -136,7 +141,19 @@ export default function ReviewsPage() {
   );
 }
 
-function ReviewRow({ review: r, analysis: a, pending, task }: { review: Review; analysis?: Analysis; pending: boolean; task?: string }) {
+function ReviewRow({
+  review: r,
+  analysis: a,
+  pending,
+  task,
+  onSaved,
+}: {
+  review: Review;
+  analysis?: Analysis;
+  pending: boolean;
+  task?: string;
+  onSaved: (updated: Analysis) => void;
+}) {
   return (
     <tr className="align-top">
       <td className="whitespace-nowrap px-3 py-3 text-muted-foreground">{r.date}</td>
@@ -164,6 +181,17 @@ function ReviewRow({ review: r, analysis: a, pending, task }: { review: Review; 
             <p className="mt-1 break-words text-muted-foreground">
               <span className="font-medium text-foreground">Possible root cause</span> · {a.root_cause}
             </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              {a.user_edited && (
+                <span
+                  className="rounded-full border px-2 py-0.5 text-xs text-muted-foreground"
+                  title="Category corrected by a team member. Re-analysis keeps it."
+                >
+                  Edited
+                </span>
+              )}
+              <CategoryEditor key={a.category} reviewId={r.id} analysis={a} onSaved={onSaved} />
+            </div>
           </>
         ) : (
           <p className="text-muted-foreground">{pending ? 'Pending analysis' : 'Not analyzed'}</p>

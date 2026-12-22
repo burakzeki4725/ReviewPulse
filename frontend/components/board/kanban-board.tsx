@@ -104,7 +104,11 @@ export default function KanbanBoard({ tasks, onTasksChange, onOpenTask, disabled
         </div>
       </DragDropContext>
 
-      <TaskDetailDialog task={selected} onOpenChange={(open) => !open && setOpenId(null)} />
+      <TaskDetailDialog
+        task={selected}
+        onOpenChange={(open) => !open && setOpenId(null)}
+        onSaved={(saved) => onTasksChange((old) => old.map((t) => (t.id === saved.id ? saved : t)))}
+      />
     </div>
   );
 }

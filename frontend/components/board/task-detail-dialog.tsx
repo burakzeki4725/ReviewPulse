@@ -1,7 +1,7 @@
 'use client';
 // Step 3: task detail. Shows why a task exists — the user reviews behind it — plus
-// assignee and deadline. Saving those two needs PATCH /api/projects/{id}/tasks/{task_id}
-// (Ömer). Until then the fields are editable on screen only and Save stays disabled.
+// assignee and deadline, saved with PATCH /api/projects/{id}/tasks/{task_id} (owner-only).
+// Assignees come from the project's member list.
 
 import { useState } from 'react';
 import { Calendar, Star, UserRound } from 'lucide-react';
@@ -12,14 +12,11 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { ErrorState, LoadingState } from '@/components/states';
-import { getReviewResults } from '@/lib/api';
-import { mockMembers } from '@/lib/mock';
+import { getReviewResults, updateTask } from '@/lib/api';
+import { useProject } from '@/components/project-bar';
 import type { Analysis, Review, Sentiment, Task } from '@/lib/types';
 import { useData } from '@/lib/use-data';
 import { cn } from '@/lib/utils';
-
-// Flip to true once Ömer's PATCH endpoint exists and updateTask() is added to lib/api.ts.
-const CAN_SAVE_DETAILS = false;
 
 const sentimentStyle: Record<Sentiment, string> = {
   Positive: 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200',
@@ -30,23 +27,46 @@ const sentimentStyle: Record<Sentiment, string> = {
 type Props = {
   task: Task | null;
   onOpenChange: (open: boolean) => void;
+  onSaved: (task: Task) => void;
 };
 
-export default function TaskDetailDialog({ task, onOpenChange }: Props) {
+export default function TaskDetailDialog({ task, onOpenChange, onSaved }: Props) {
   return (
     <Dialog open={task !== null} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         {/* Keyed so the form resets when a different task opens. */}
-        {task && <TaskDetail key={task.id} task={task} />}
+        {task && <TaskDetail key={task.id} task={task} onSaved={onSaved} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function TaskDetail({ task }: { task: Task }) {
+function TaskDetail({ task, onSaved }: { task: Task; onSaved: (task: Task) => void }) {
+  const { members, isOwner } = useProject();
   const [assigneeId, setAssigneeId] = useState<string>(task.assignee_id === null ? '' : String(task.assignee_id));
   const [dueDate, setDueDate] = useState(task.due_date ?? '');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const changed = assigneeId !== (task.assignee_id === null ? '' : String(task.assignee_id)) || dueDate !== (task.due_date ?? '');
+  // An assignee who left the project still shows, so the field never silently changes.
+  const assignable = members.filter((m) => m.active || m.user_id === task.assignee_id);
+
+  async function save() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const updated = await updateTask(task.id, {
+        assignee_id: assigneeId === '' ? null : Number(assigneeId),
+        due_date: dueDate === '' ? null : dueDate,
+      });
+      onSaved(updated);
+      setMessage({ ok: true, text: 'Saved.' });
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message.replace(/^API error \d+: /, '') : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <>
@@ -69,12 +89,14 @@ function TaskDetail({ task }: { task: Task }) {
             id="assignee"
             className="h-9 w-full rounded-md border bg-background px-3 text-sm"
             value={assigneeId}
+            disabled={!isOwner}
             onChange={(e) => setAssigneeId(e.target.value)}
           >
             <option value="">Unassigned</option>
-            {mockMembers.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
+            {assignable.map((m) => (
+              <option key={m.user_id} value={m.user_id}>
+                {m.email}
+                {m.active ? '' : ' (inactive)'}
               </option>
             ))}
           </select>
@@ -83,7 +105,7 @@ function TaskDetail({ task }: { task: Task }) {
           <Label htmlFor="due" className="flex items-center gap-1">
             <Calendar className="h-4 w-4" /> Deadline
           </Label>
-          <Input id="due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <Input id="due" type="date" value={dueDate} disabled={!isOwner} onChange={(e) => setDueDate(e.target.value)} />
         </div>
       </div>
 
@@ -92,10 +114,12 @@ function TaskDetail({ task }: { task: Task }) {
       <SourceReviews ids={task.review_ids} />
 
       <DialogFooter className="items-center gap-3 sm:justify-between">
-        <p className="text-xs text-muted-foreground">
-          {CAN_SAVE_DETAILS ? '' : 'Saving assignee and deadline needs the backend update endpoint (coming soon).'}
+        <p role="status" className={cn('text-xs', message && !message.ok ? 'text-destructive' : 'text-muted-foreground')}>
+          {message?.text ?? (isOwner ? '' : 'Only project owners can change the assignee and deadline.')}
         </p>
-        <Button disabled={!CAN_SAVE_DETAILS || !changed}>Save changes</Button>
+        <Button disabled={!isOwner || !changed || busy} onClick={save}>
+          {busy ? 'Saving…' : 'Save changes'}
+        </Button>
       </DialogFooter>
     </>
   );

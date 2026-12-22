@@ -1,7 +1,7 @@
 // The only place the frontend talks to the backend. Pages call these functions,
 // never fetch() directly, so endpoint changes stay in this file.
 
-import type { Analysis, AnalysisSummary, PendingState, Project, Review, Status, Task } from './types';
+import type { Analysis, AnalysisSummary, Category, Job, Member, PendingState, Project, Review, Status, Task, UploadResult, User } from './types';
 
 const BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
 
@@ -52,7 +52,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(BASE + path, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers,
+      // FormData sets its own multipart boundary, so only JSON bodies get a content type.
+      headers: { ...(init?.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...init?.headers,
         ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     });
   } catch {
@@ -114,6 +115,16 @@ export const retryPending = (projectId = activeProject) =>
     `${project(projectId)}/analyses/retry`, { method: 'POST' },
   );
 
+// ---- Owner actions (Ömer's backend; all three are owner-only, 403 otherwise) ----
+
+// Manual category correction. Success returns the Analysis with user_edited=true;
+// 409 when the project is busy or the analysis changed, 422 for an unknown category.
+export const correctCategory = (reviewId: number, category: Category, projectId = activeProject) =>
+  request<Analysis>(`${project(projectId)}/reviews/${reviewId}/analysis/category`, {
+    method: 'PATCH',
+    body: JSON.stringify({ category }),
+  });
+
 // Saved results may contain older values for reviews awaiting a retry.
 export async function getReviewResults(projectId = activeProject) {
   const [reviews, saved, queue] = await Promise.all([
@@ -126,3 +137,27 @@ export async function getReviewResults(projectId = activeProject) {
   );
   return { reviews, analyses, pending };
 }
+
+// Assignee and deadline (and any other editable task field). due_date is YYYY-MM-DD or null;
+// assignee_id must be an active project member or null.
+export const updateTask = (
+  taskId: number,
+  changes: Partial<Pick<Task, 'assignee_id' | 'due_date' | 'title' | 'description' | 'priority' | 'category' | 'status'>>,
+  projectId = activeProject,
+) => request<Task>(`${project(projectId)}/tasks/${taskId}`, { method: 'PATCH', body: JSON.stringify(changes) });
+
+// CSV/JSON upload (10 MB). Rows are saved at once (counts in the reply); analysis then runs as a job.
+export function uploadReviews(file: File, projectId = activeProject) {
+  const body = new FormData();
+  body.append('file', file);
+  return request<UploadResult>(`${project(projectId)}/reviews/upload`, { method: 'POST', body });
+}
+
+export const getJob = (jobId: string, projectId = activeProject) =>
+  request<Job>(`${project(projectId)}/jobs/${jobId}`);
+
+// ---- People ----
+
+export const getMe = () => request<User>('/api/auth/me');
+
+export const getMembers = (projectId = activeProject) => request<Member[]>(`${project(projectId)}/members`);
