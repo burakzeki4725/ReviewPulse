@@ -10,7 +10,7 @@ ReviewPulse collects App Store reviews, analyzes them with Google Gemini, groups
 - **Review collection:** recent reviews are fetched from the App Store every hour, or imported from a CSV or JSON file (up to 10 MB).
 - **AI analysis:** Gemini assigns a category, a sentiment with a score, and a possible root cause. Reviews without enough evidence do not produce tasks.
 - **Task generation:** at least three related reviews become one prioritized task. Each task links back to the reviews behind it.
-- **Kanban board:** drag cards between To Do, In Progress and Resolved, filter them, and set an assignee and a deadline.
+- **Kanban board:** drag cards between To Do, In Progress and Resolved, filter them, set an assignee and a deadline, and add, edit or delete tasks by hand.
 - **Analytics:** category, sentiment, rating and daily trend charts.
 - **Accounts and projects:** registration, sign-in, several projects per user, and Owner and Developer roles.
 
@@ -99,11 +99,11 @@ Copy `.env.example` to `.env` in the project root and restart the backend after 
 
 | Page | What it does |
 | --- | --- |
-| **Board** `/board` | Runs the analysis, retries pending reviews, and shows tasks on a drag-and-drop board. Selecting a card opens its source reviews, assignee and deadline. |
+| **Board** `/board` | Runs the analysis, retries pending reviews, and shows tasks on a drag-and-drop board. **Add task** creates a card by hand. Selecting a card opens its source reviews, assignee and deadline, with edit and delete for owners. |
 | **Reviews** `/reviews` | Searchable, filterable table with 25 reviews per page, file upload, and manual category correction. Corrected rows are marked **Edited** and survive re-analysis. |
 | **Analytics** `/analytics` | Summary figures and four charts. |
 
-The bar above every page switches between projects and creates new ones. Uploading files, running the analysis, correcting categories and changing a task's assignee or deadline require the **Owner** role. Every member can move cards.
+The bar above every page switches between projects and creates new ones. Uploading files, running the analysis, correcting categories and editing or deleting tasks require the **Owner** role. Every member can add and move cards.
 
 Where to make changes:
 
