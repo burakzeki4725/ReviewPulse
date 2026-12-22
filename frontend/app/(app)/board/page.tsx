@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { LoaderCircle, RotateCw, Sparkles } from 'lucide-react';
 import { SummaryCards } from '@/components/summary-cards';
 import KanbanBoard from '@/components/board/kanban-board';
+import NewTaskDialog from '@/components/board/new-task-dialog';
 import { analyzeReviews, getPending, getTasks, retryPending } from '@/lib/api';
 import type { AnalysisSummary } from '@/lib/types';
 import { refreshAnalysisViews, useData } from '@/lib/use-data';
@@ -57,6 +58,10 @@ export default function BoardPage() {
             {running === 'retry' ? <LoaderCircle className="animate-spin" /> : <RotateCw />}
             {running === 'retry' ? 'Retrying…' : 'Retry Pending Reviews'}
           </Button>
+          <NewTaskDialog
+            disabled={disabled}
+            onCreated={(task) => setData((old) => old && { ...old, tasks: [...old.tasks, task] })}
+          />
           {data && <span className="text-sm font-medium">Pending analysis · {data.pending}</span>}
         </div>
         {running && <p role="status" className="text-sm">Processing reviews. The board will refresh automatically.</p>}
@@ -86,8 +91,8 @@ export default function BoardPage() {
           title="No tasks yet"
           hint={
             summary || data.pending
-              ? 'Tasks require a complete analysis and at least three related reviews with actionable evidence.'
-              : 'Run an analysis to generate tasks.'
+              ? 'Tasks require a complete analysis and at least three related reviews with actionable evidence. You can also add a task yourself.'
+              : 'Run an analysis to generate tasks, or add one yourself.'
           }
         />
       )}

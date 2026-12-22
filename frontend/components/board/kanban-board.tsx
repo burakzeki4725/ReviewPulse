@@ -108,6 +108,11 @@ export default function KanbanBoard({ tasks, onTasksChange, onOpenTask, disabled
         task={selected}
         onOpenChange={(open) => !open && setOpenId(null)}
         onSaved={(saved) => onTasksChange((old) => old.map((t) => (t.id === saved.id ? saved : t)))}
+        onDeleted={(id) => {
+          setOpenId(null);
+          onTasksChange((old) => old.filter((t) => t.id !== id));
+          toast.success('Task deleted');
+        }}
       />
     </div>
   );

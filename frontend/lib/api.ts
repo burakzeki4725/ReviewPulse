@@ -75,7 +75,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {}
     throw new ApiError(res.status, `API error ${res.status}: ${detail}`);
   }
-  return res.json() as Promise<T>;
+  // DELETE answers 204 with no body.
+  return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
 const project = (id: number) => `/api/projects/${id}`;
@@ -145,6 +146,15 @@ export const updateTask = (
   changes: Partial<Pick<Task, 'assignee_id' | 'due_date' | 'title' | 'description' | 'priority' | 'category' | 'status'>>,
   projectId = activeProject,
 ) => request<Task>(`${project(projectId)}/tasks/${taskId}`, { method: 'PATCH', body: JSON.stringify(changes) });
+
+// Any member can add a card; only owners can delete one. Deleting keeps the linked reviews.
+export const createTask = (
+  task: Pick<Task, 'title' | 'description' | 'category' | 'priority' | 'assignee_id' | 'due_date'>,
+  projectId = activeProject,
+) => request<Task>(`${project(projectId)}/tasks`, { method: 'POST', body: JSON.stringify(task) });
+
+export const deleteTask = (taskId: number, projectId = activeProject) =>
+  request<void>(`${project(projectId)}/tasks/${taskId}`, { method: 'DELETE' });
 
 // CSV/JSON upload (10 MB). Rows are saved at once (counts in the reply); analysis then runs as a job.
 export function uploadReviews(file: File, projectId = activeProject) {

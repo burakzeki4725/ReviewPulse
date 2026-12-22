@@ -180,8 +180,8 @@ function CreateProjectDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="project-app-id">App Store app ID</Label>
-            <Input id="project-app-id" name="app_id" required maxLength={64} inputMode="numeric" placeholder="e.g. 1234567890" />
-            <p className="text-xs text-muted-foreground">The number in the app's App Store link (…/id<b>1234567890</b>).</p>
+            <Input id="project-app-id" name="app_id" required maxLength={64} inputMode="numeric" placeholder="e.g. 310633997" />
+            <p className="text-xs text-muted-foreground">The number in the app's App Store link (…/id<b>310633997</b>).</p>
           </div>
           {error && <p className="text-sm text-destructive" role="status">{error}</p>}
           <DialogFooter>
