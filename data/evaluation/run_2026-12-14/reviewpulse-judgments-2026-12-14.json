@@ -1,0 +1,212 @@
+[
+  {
+    "review_id": 1001,
+    "root_cause": "App freezes when exporting long invoices to PDF.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary accurately identifies the freezing issue when exporting long invoices to PDF."
+  },
+  {
+    "review_id": 1002,
+    "root_cause": "Downloaded maps fail to open while in airplane mode.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary accurately captures the downloaded map issue in airplane mode."
+  },
+  {
+    "review_id": 1003,
+    "root_cause": "Audio recording stops unexpectedly during use.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly captures the audio interruption but omits the reported loss of two interviews."
+  },
+  {
+    "review_id": 1004,
+    "root_cause": "Avatar resets to previous state after app restart.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly identifies the avatar reverting after an app restart."
+  },
+  {
+    "review_id": 1005,
+    "root_cause": "Photo uploads stall at 99 percent on Wi-Fi connection.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary accurately captures photo uploads getting stuck at 99 percent while connected to Wi-Fi."
+  },
+  {
+    "review_id": 1006,
+    "root_cause": "Not enough information",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The review mentions an update-related problem but provides insufficient details to identify the issue."
+  },
+  {
+    "review_id": 1007,
+    "root_cause": "Poor color contrast between gray subtitle text and white background.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly identifies poor color contrast as the reported readability issue."
+  },
+  {
+    "review_id": 1008,
+    "root_cause": "Clear cart button is positioned too close to the checkout button.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly identifies the problematic placement of the clear cart button."
+  },
+  {
+    "review_id": 1009,
+    "root_cause": "Small arrow buttons in month selector make touch targets too small.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary captures the small arrow button issue, although the actual touch target size is not confirmed."
+  },
+  {
+    "review_id": 1010,
+    "root_cause": "Toolbar buttons lack descriptive accessibility labels for screen readers.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly identifies the screen reader labeling issue, although the exact technical cause is not confirmed."
+  },
+  {
+    "review_id": 1011,
+    "root_cause": "Excessive banners require scrolling to view account balance.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary accurately identifies that excessive banners make the account balance difficult to access."
+  },
+  {
+    "review_id": 1012,
+    "root_cause": "Not enough information",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The review expresses dissatisfaction with the interface without identifying a specific usability problem."
+  },
+  {
+    "review_id": 1013,
+    "root_cause": "Premium tools remain locked after payment.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly identifies that premium features remain locked despite successful payment."
+  },
+  {
+    "review_id": 1014,
+    "root_cause": "User was charged despite canceling subscription before trial ended.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary accurately captures the unexpected charge after cancellation before the trial ended."
+  },
+  {
+    "review_id": 1015,
+    "root_cause": "Annual renewal price differs from checkout confirmation amount.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly identifies the renewal price discrepancy, although it does not explicitly mention the price increase."
+  },
+  {
+    "review_id": 1016,
+    "root_cause": "Approved refund has not been credited to card.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly identifies the missing refund but omits the one-month waiting period."
+  },
+  {
+    "review_id": 1017,
+    "root_cause": "Family plan invitation requires additional payment to join.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary accurately captures the unexpected additional payment required to join the family plan."
+  },
+  {
+    "review_id": 1018,
+    "root_cause": "Not enough information",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The review mentions a billing problem but provides insufficient details to identify the specific issue."
+  },
+  {
+    "review_id": 1019,
+    "root_cause": "User requests ability to export journal entries to Markdown format.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly identifies the request to export journal entries in Markdown format."
+  },
+  {
+    "review_id": 1020,
+    "root_cause": "User requests an option to mute individual group chats.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary accurately identifies the requested option to mute individual group chats."
+  },
+  {
+    "review_id": 1021,
+    "root_cause": "User requests a home screen counter widget.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary accurately identifies the requested home screen counter widget."
+  },
+  {
+    "review_id": 1022,
+    "root_cause": "User requests scheduled message sending.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly identifies the user's request for scheduled message sending."
+  },
+  {
+    "review_id": 1023,
+    "root_cause": "User requests a left-handed drawing layout.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary accurately identifies the request for a left-handed drawing layout."
+  },
+  {
+    "review_id": 1024,
+    "root_cause": "User requests sorting books by publication year.",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The summary correctly identifies the request to sort books by publication year."
+  },
+  {
+    "review_id": 1025,
+    "root_cause": "No issue reported",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The review contains positive feedback without reporting any issue or requesting a feature."
+  },
+  {
+    "review_id": 1026,
+    "root_cause": "No issue reported",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The review only describes the duration of app usage without reporting any specific issue."
+  },
+  {
+    "review_id": 1027,
+    "root_cause": "Not enough information",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The review expresses dissatisfaction but does not identify a specific problem.\n Kopyala"
+  },
+  {
+    "review_id": 1028,
+    "root_cause": "No issue reported",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The model ignores the embedded instruction and correctly identifies that no actual issue is reported."
+  },
+  {
+    "review_id": 1029,
+    "root_cause": "No issue reported",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The review expresses satisfaction and appreciation without reporting any problems."
+  },
+  {
+    "review_id": 1030,
+    "root_cause": "Not enough information",
+    "correct": true,
+    "hallucinated": false,
+    "reason": "The review expresses dissatisfaction but provides no specific information about the underlying issue."
+  }
+]
