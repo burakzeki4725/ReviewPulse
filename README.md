@@ -35,7 +35,7 @@ tests/                D4 acceptance checks and Locust load tests
 
 ## 💻 Setup
 
-Requirements: Python 3.10+ and Node.js 20.9+ (22 or newer recommended).
+Use Python 3.11 or newer (3.12 verified) and Node.js 20.9 or newer (22 recommended).
 
 ```bash
 git clone https://github.com/burakzeki4725/ReviewPulse.git
@@ -61,7 +61,7 @@ python -m pip install -r backend/requirements.txt
 python -m uvicorn backend.main:app --port 8000
 ```
 
-Wait for `Uvicorn running on http://127.0.0.1:8000`. The API documentation is at http://127.0.0.1:8000/docs.
+Wait for `Uvicorn running on http://127.0.0.1:8000`. Use a Bearer token to request `/docs` or `/openapi.json`.
 
 **2. Frontend** (second terminal)
 
@@ -77,8 +77,8 @@ Open http://localhost:3000.
 
 1. Choose **Create an account**. Passwords need at least 8 characters with a letter and a digit.
 2. Choose **New project** and enter the numeric ID from the app's App Store link, for example `apps.apple.com/…/id310633997` → `310633997`. The ID must belong to a real app in the configured storefront.
-3. Recent App Store reviews arrive automatically within a few minutes. To use the sample data, upload `data/sample_reviews.csv` on the **Reviews** page.
-4. With a Gemini key configured, choose **Analyze Reviews** on the **Board**.
+3. The scheduler checks eligible projects every five minutes and imports once per UTC hour. Use **Fetch from App Store** on Reviews to start immediately. To use the sample data, upload `data/sample_reviews.csv` on the **Reviews** page.
+4. With a Gemini key configured, new or pending reviews are analyzed in the background. **Analyze Reviews** on the Board queues an explicit full refresh. **Retry Pending Reviews** processes new, changed or pending reviews and reuses completed analyses.
 
 ### Environment variables
 
@@ -99,7 +99,7 @@ Copy `.env.example` to `.env` in the project root and restart the backend after 
 
 | Page | What it does |
 | --- | --- |
-| **Board** `/board` | Runs the analysis, retries pending reviews, and shows tasks on a drag-and-drop board. **Add task** creates a card by hand. The board filters by category, priority, assignee and text, and **Export CSV** downloads the matching tasks. Selecting a card opens its source reviews, assignee and deadline, with edit and delete for owners. |
+| **Board** `/board` | Runs the analysis, retries pending reviews, and shows tasks on a drag-and-drop board. **Add task** creates a card by hand. The board filters by category, priority, assignee and text, and **Export CSV** downloads the matching tasks. Selecting a card opens its source reviews, assignee, deadline and task notes, with edit and delete for owners. |
 | **Reviews** `/reviews` | Searchable, filterable table with 50 reviews per page, file upload, **Fetch from App Store** for an immediate import, and manual category correction. Corrected rows are marked **Edited** and survive re-analysis. |
 | **Analytics** `/analytics` | For a chosen date range: summary figures, the top three recurring problems, weekly sentiment, ratings by app version, and category, sentiment, rating and daily charts. |
 | **Administration** `/admin` | Gemini key replacement and account deactivation. Visible to administrators only. |
@@ -149,6 +149,26 @@ python -m backend.services.backup restore /path/to/private-backups/reviewpulse-Y
 
 Create the empty PostgreSQL target before restoring. The PostgreSQL restore runs in one transaction. To run the integration suite against PostgreSQL, set `REVIEWPULSE_TEST_POSTGRES_URL` to a dedicated test server connection with permission to create and drop temporary databases, then run `python -m pytest -q backend/tests/test_backend_integration.py`. See the [backend HTTP contracts](API_CONTRACT.md#project-scoped-backend-integration).
 
+## PostgreSQL and HTTPS deployment
+
+[Docker Compose](compose.yaml) runs PostgreSQL, FastAPI, the built Next.js frontend and Caddy. Only the Caddy ports are published. The frontend uses same-origin requests and Caddy terminates HTTPS. For a loopback rehearsal, Caddy issues a local CA certificate for `localhost`. Trust that CA in the test client. For a public host, set `REVIEWPULSE_SITE` to its DNS name, set `REVIEWPULSE_BIND=0.0.0.0`, and make ports 80 and 443 available for certificate issuance and traffic.
+
+Create an ignored `.env.deploy` with separate `POSTGRES_ADMIN_PASSWORD`, URL-safe `POSTGRES_PASSWORD` for the application role, and `REVIEWPULSE_JWT_SECRET` of at least 32 bytes. Generate each with `python -c 'import secrets; print(secrets.token_hex(32))'`. Set `GEMINI_API_KEY` only for an environment authorized to use live inference. Set `REVIEWPULSE_SETTINGS_KEY` if the admin UI manages the key. Create the deployment with:
+
+```bash
+docker compose --env-file .env.deploy up -d --build
+docker compose --env-file .env.deploy ps
+```
+
+Docker assigns persistent database, backups and certificate volumes. The application database role owns the ReviewPulse database and has no superuser privileges. The administrator password is used only by PostgreSQL. The worker uses the PostgreSQL `pg_dump` and `pg_restore` clients included in the backend image. Automatic snapshots are on the `backups` volume in `/var/backups/reviewpulse`. Export copies to a private backup location outside the host. Keep the database volume and the settings encryption key during updates. Restore into a separate, empty database and verify the restored rows before changing the live connection.
+
+```bash
+docker compose --env-file .env.deploy exec backend \
+  python -m backend.services.backup backup /var/backups/reviewpulse
+```
+
+The [final validation report](FINAL_VALIDATION.md) records the local HTTPS, PostgreSQL and recovery evidence and the remaining Compose check. Use `NEXT_PUBLIC_API_URL=/` for a separate same-origin frontend build. For local split-server development, the default frontend API URL stays `http://127.0.0.1:8000`.
+
 ## 🧪 Offline checks
 
 Run these in the activated virtual environment. They do not use Gemini quota.
@@ -156,6 +176,8 @@ Run these in the activated virtual environment. They do not use Gemini quota.
 ```bash
 python -m pip install -r backend/requirements-dev.txt
 python -m compileall -q backend
+ruff format --check backend tests
+ruff check backend tests
 python -m pytest -q
 python -m coverage run -m pytest -q
 python -m coverage report
@@ -168,7 +190,8 @@ The browser test and load test are described in the [D4 validation guide](tests/
 
 - [API contract](API_CONTRACT.md) and [AI integration guide](AI_INTEGRATION.md)
 - [AI final report](AI_FINAL_REPORT.md), [accuracy](ACCURACY_REPORT.md) and [performance](PERFORMANCE_REPORT.md)
-- [D4 test plan](tests/d4/PLAN.md) and [requirements review](REQUIREMENTS_REVIEW.md)
+- [Final validation](FINAL_VALIDATION.md) and [60-requirement status](REQUIREMENTS_FINAL.md)
+- [D4 test plan](tests/d4/PLAN.md) and [D2/D3 requirements review](REQUIREMENTS_REVIEW.md)
 
 ---
 

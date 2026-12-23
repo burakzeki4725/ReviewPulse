@@ -1,15 +1,15 @@
 """Project-scoped recovery for the API and a future scheduler."""
 
 from contextlib import contextmanager
-from weakref import WeakValueDictionary
 from hashlib import sha256
 from threading import Lock
+from weakref import WeakValueDictionary
 
 from .. import database
-from .profiling import stage
-from ..schemas import Review, Analysis, AnalysisCategoryUpdate
+from ..schemas import Analysis, AnalysisCategoryUpdate, Review
+from .pipeline import build_results, run_pipeline
 from .privacy import fingerprint
-from .pipeline import run_pipeline, build_results
+from .profiling import stage
 from .review_analyzer import IncompleteAnalysis, analyze_reviews
 
 # Prevent two requests in the local process from billing the same retry.
@@ -37,14 +37,19 @@ def _keep_edits(items, previous):
     for item in items:
         old = previous.get(item.review_id)
         if old and old.user_edited is True:
-            item = item.model_copy(update={"category": old.category, "user_edited": True})
+            item = item.model_copy(
+                update={"category": old.category, "user_edited": True}
+            )
         result.append(item)
     return result
 
 
 def _changed(reviews, versions, saved, pending):
-    return [r for r in reviews if r.id in pending or r.id not in saved
-            or versions.get(r.id) != fingerprint(r)]
+    return [
+        r
+        for r in reviews
+        if r.id in pending or r.id not in saved or versions.get(r.id) != fingerprint(r)
+    ]
 
 
 class AnalysisConflict(Exception):
@@ -76,33 +81,50 @@ def _retry(reviews: list[Review], rows, project_id) -> dict:
     return build_results(reviews, [by_id[r.id] for r in reviews])
 
 
-def run_project_analysis(reviews: list[Review], *, retry_only=False, project_id=1, check_snapshot=False) -> dict:
+def run_project_analysis(
+    reviews: list[Review], *, retry_only=False, project_id=1, check_snapshot=False
+) -> dict:
     """Explicit full refresh or strict retry of an unchanged snapshot."""
     with _exclusive(project_id):
-        guard = {"expected": {r.id: fingerprint(r) for r in reviews}} if check_snapshot else {}
+        guard = (
+            {"expected": {r.id: fingerprint(r) for r in reviews}}
+            if check_snapshot
+            else {}
+        )
         rows = database.get_pending_rows(project_id)
         if retry_only and not rows:
             return {"status": "idle", "pending_review_ids": []}
         try:
             with stage("compute_ms"):
                 result = (
-                    _retry(reviews, rows, project_id) if retry_only else run_pipeline(reviews)
+                    _retry(reviews, rows, project_id)
+                    if retry_only
+                    else run_pipeline(reviews)
                 )
                 if reviews and not retry_only:
-                    old = {a.review_id: a for a in database.get_saved_analyses(project_id)
-                           if a.user_edited}
+                    old = {
+                        a.review_id: a
+                        for a in database.get_saved_analyses(project_id)
+                        if a.user_edited
+                    }
                     if old:
-                        result = build_results(reviews, _keep_edits(result["analyses"], old))
+                        result = build_results(
+                            reviews, _keep_edits(result["analyses"], old)
+                        )
         except IncompleteAnalysis as error:
             snapshot = _snapshot(reviews)
             with stage("persistence_ms"):
-                database.record_incomplete(error.completed, error.failed_ids, snapshot, project_id, **guard)
+                database.record_incomplete(
+                    error.completed, error.failed_ids, snapshot, project_id, **guard
+                )
             raise
 
         # Only publish tasks for a complete snapshot. Preserve the old board
         # during outages and keep retry IDs until the save succeeds.
         with stage("persistence_ms"):
-            saved = database.publish_analysis(result["analyses"], result["tasks"], project_id, **guard)
+            saved = database.publish_analysis(
+                result["analyses"], result["tasks"], project_id, **guard
+            )
         return {
             **result,
             "status": "success",
@@ -137,13 +159,25 @@ def sync_project(project_id: int) -> dict:
                 result = build_results(reviews, [saved[r.id] for r in reviews])
         except IncompleteAnalysis as exc:
             with stage("persistence_ms"):
-                database.record_incomplete(exc.completed, exc.failed_ids, _snapshot(reviews),
-                                           project_id, expected=expected)
+                database.record_incomplete(
+                    exc.completed,
+                    exc.failed_ids,
+                    _snapshot(reviews),
+                    project_id,
+                    expected=expected,
+                )
             raise
         with stage("persistence_ms"):
-            cards = database.publish_analysis(fresh, result["tasks"], project_id, expected=expected)
-        return {**result, "status": "success", "processed": len(delta), "tasks": cards,
-                "pending_review_ids": []}
+            cards = database.publish_analysis(
+                fresh, result["tasks"], project_id, expected=expected
+            )
+        return {
+            **result,
+            "status": "success",
+            "processed": len(delta),
+            "tasks": cards,
+            "pending_review_ids": [],
+        }
 
 
 def correct_category(project_id: int, review_id: int, category: str) -> Analysis:
@@ -161,8 +195,12 @@ def correct_category(project_id: int, review_id: int, category: str) -> Analysis
         reviews, versions = database.ai_inputs(db, project_id)
         saved = database.project_analyses(db, project_id)
         by_id = {a.review_id: a for a in saved}
-        if not _changed(reviews, versions, by_id, {r.id for r in reviews
-                                                   if r.status == "Pending analysis"}):
+        if not _changed(
+            reviews,
+            versions,
+            by_id,
+            {r.id for r in reviews if r.status == "Pending analysis"},
+        ):
             result = build_results(reviews, saved)
             database.reconcile_tasks(db, project_id, result["tasks"])
         return by_id[review_id]

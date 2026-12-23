@@ -1,8 +1,9 @@
-"""Optional Chrome smoke test. Run with a Next build for port 8001 and no API server."""
+"""Browser smoke test against a production frontend and a disposable local API."""
+
 import json
 import os
-import socket
 import secrets
+import socket
 import tempfile
 import threading
 import time
@@ -17,8 +18,9 @@ from backend import database
 from backend.main import app
 from backend.services import review_analyzer
 
-WEB = "http://127.0.0.1:3001"
-API = "http://127.0.0.1:8001"
+WEB = os.getenv("REVIEWPULSE_SMOKE_WEB", "http://127.0.0.1:3001")
+API_PORT = int(os.getenv("REVIEWPULSE_SMOKE_API_PORT", "8001"))
+API = f"http://127.0.0.1:{API_PORT}"
 
 
 class Provider:
@@ -30,7 +32,9 @@ class Provider:
         self.calls = []
 
     def respond(self, *, contents, **kwargs):
-        batch, _ = json.JSONDecoder().raw_decode(contents.split("Reviews:", 1)[1].lstrip())
+        batch, _ = json.JSONDecoder().raw_decode(
+            contents.split("Reviews:", 1)[1].lstrip()
+        )
         ids = [review["review_id"] for review in batch]
         self.calls.append(ids)
         if not self.ready.wait(timeout=15) or (self.fail_second and 11 in ids):
@@ -44,8 +48,15 @@ class Provider:
             else:
                 values = "Other", "Neutral", 0, "No issue reported"
             category, sentiment, score, cause = values
-            results.append(dict(review_id=rid, category=category, sentiment=sentiment,
-                                score=score, root_cause=cause))
+            results.append(
+                dict(
+                    review_id=rid,
+                    category=category,
+                    sentiment=sentiment,
+                    score=score,
+                    root_cause=cause,
+                )
+            )
         return SimpleNamespace(text=json.dumps(results))
 
 
@@ -53,8 +64,14 @@ def exercise(page, provider):
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     # Block any requests to unrelated servers, including another local demo.
-    page.route("**/*", lambda route: route.continue_()
-               if route.request.url.startswith((WEB + "/", API + "/")) else route.abort())
+    page.route(
+        "**/*",
+        lambda route: (
+            route.continue_()
+            if route.request.url.startswith((WEB + "/", API + "/"))
+            else route.abort()
+        ),
+    )
     page.set_default_timeout(7000)
     page.goto(WEB)
     email = page.get_by_label("Email", exact=True)
@@ -66,7 +83,9 @@ def exercise(page, provider):
     email.fill("pm@reviewpulse.local")
     password.fill("incorrect")
     login.click()
-    expect(page.locator("form").get_by_role("alert")).to_contain_text("Check your email")
+    expect(page.locator("form").get_by_role("alert")).to_contain_text(
+        "Check your email"
+    )
     password.fill(os.environ["REVIEWPULSE_DEMO_PASSWORD"])
     login.click()
     expect(await_board).to_be_visible()
@@ -77,20 +96,34 @@ def exercise(page, provider):
     card = main.get_by_role("heading", name="Investigate: Settings screen crash")
 
     def column_count(status):
-        column = main.locator("section", has=page.get_by_role("heading", name=status, exact=True))
+        column = main.locator(
+            "section", has=page.get_by_role("heading", name=status, exact=True)
+        )
         return column.locator('[data-slot="badge"]').first
 
     def drag_with_keyboard(title, steps_right):
         # @hello-pangea/dnd keyboard sensor: Space lifts, arrows move between columns, Space drops.
-        handle = main.locator("[data-rfd-drag-handle-draggable-id]",
-                              has=page.get_by_role("heading", name=title))
+        handle = main.locator(
+            "[data-rfd-drag-handle-draggable-id]",
+            has=page.get_by_role("heading", name=title),
+        )
         handle.focus()
         page.keyboard.press("Space")
         for _ in range(steps_right):
             page.wait_for_timeout(250)
             page.keyboard.press("ArrowRight")
         page.wait_for_timeout(250)
-        page.keyboard.press("Space")
+        with page.expect_response(
+            lambda response: (
+                response.request.method == "PATCH" and response.url.endswith("/status")
+            )
+        ) as saved:
+            start = time.perf_counter()
+            page.keyboard.press("Space")
+        assert saved.value.ok
+        print(
+            f"Board drop to API response: {(time.perf_counter() - start) * 1000:.0f} ms"
+        )
 
     def visit(path):
         page.locator(f'nav a[href="/{path}"]').first.click()
@@ -110,7 +143,7 @@ def exercise(page, provider):
     expect(main.get_by_role("button", name="Analyzing…")).to_be_disabled()
     provider.ready.set()
     expect(main).to_contain_text("Analysis complete")
-    expect(main.locator("dd")).to_have_text(["20", "20", "1", "1"])
+    expect(main).to_contain_text("Analysis complete · 20 reviews processed")
     expect(card).to_be_visible()
     card.click()
     dialog = page.get_by_role("dialog")
@@ -119,9 +152,14 @@ def exercise(page, provider):
     samples = Path(__file__).resolve().parents[2] / "data" / "sample_reviews.json"
     for row in json.loads(samples.read_text(encoding="utf-8"))[:5]:
         expect(sources.get_by_text(row["text"], exact=True)).to_be_visible()
+    dialog.get_by_label("Add a note").fill("Reproduced in the settings screen.")
+    dialog.get_by_role("button", name="Post note").click()
+    expect(dialog.get_by_text("Reproduced in the settings screen.")).to_be_visible()
     page.keyboard.press("Escape")
     expect(dialog).not_to_be_visible()
-    drag_with_keyboard("Investigate: Settings screen crash", 2)  # To Do -> In Progress -> Resolved
+    drag_with_keyboard(
+        "Investigate: Settings screen crash", 2
+    )  # To Do -> In Progress -> Resolved
     expect(column_count("Resolved")).to_have_text("1")
     page.reload()
     expect(column_count("Resolved")).to_have_text("1")
@@ -137,7 +175,9 @@ def exercise(page, provider):
     upload = main.locator('input[type="file"]')
     upload.set_input_files(dict(name="bad.txt", mimeType="text/plain", buffer=b"x"))
     expect(main.get_by_role("alert")).to_contain_text("Choose a .csv or .json file")
-    upload.set_input_files(dict(name="demo.csv", mimeType="text/csv", buffer=b"rating,text,date"))
+    upload.set_input_files(
+        dict(name="demo.csv", mimeType="text/csv", buffer=b"rating,text,date")
+    )
     expect(main).to_contain_text("demo.csv")
     # The upload endpoint exists now: a valid file enables Upload for the project owner.
     expect(main.get_by_role("button", name="Upload", exact=True)).to_be_enabled()
@@ -147,13 +187,15 @@ def exercise(page, provider):
     expect(main.locator("dd").nth(3)).to_have_text("0")
     for title in ("Category", "Sentiment", "Rating distribution", "Daily trend"):
         expect(main.get_by_text(title, exact=True).first).to_be_visible()
-    print("PASS five verbatim sources, category filter, demo file guard and chart labels")
+    print(
+        "PASS five verbatim sources, category filter, demo file guard and chart labels"
+    )
     print("PASS loading, summary, persisted move, review fields and analytics")
 
     visit("board")
     provider.fail_second = True
     analyze.click()
-    expect(main.get_by_role("alert")).to_contain_text("503")
+    expect(main.get_by_role("alert")).to_contain_text("Some reviews await analysis")
     expect(main).to_contain_text("Pending analysis · 10")
     expect(column_count("Resolved")).to_have_text("1")
     visit("reviews")
@@ -183,6 +225,18 @@ def exercise(page, provider):
     expect(main).to_contain_text("Analysis complete")
     expect(card).to_have_count(1)
     expect(column_count("Resolved")).to_have_text("1")
+    visit("reviews")
+    upload.set_input_files(
+        dict(
+            name="one.csv",
+            mimeType="text/csv",
+            buffer=b"rating,text,date\n5,Review imported in smoke,2026-12-21",
+        )
+    )
+    main.get_by_role("button", name="Upload", exact=True).click()
+    expect(main).to_contain_text("Done: 1 new · 0 updated · 0 skipped")
+    expect(main).to_contain_text("Review imported in smoke")
+    visit("board")
     page.set_viewport_size({"width": 390, "height": 844})
     assert main.evaluate("el => el.scrollWidth <= el.clientWidth")
     page.set_viewport_size({"width": 1280, "height": 800})
@@ -197,16 +251,26 @@ def exercise(page, provider):
 def main():
     os.environ.pop("DATABASE_URL", None)
     provider = Provider()
-    with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock, \
-            patch.object(review_analyzer, "BATCH_SIZE", 10), \
-            patch.object(database, "DB", Path(tmp) / "browser.db"), \
-            patch.dict(os.environ, GEMINI_API_KEY="offline-only", REVIEWPULSE_DEMO_PASSWORD=secrets.token_hex(20)+"a2"), \
-            patch.object(review_analyzer.genai, "Client") as factory:
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        socket.socket() as sock,
+        patch.object(review_analyzer, "BATCH_SIZE", 10),
+        patch.object(database, "DB", Path(tmp) / "browser.db"),
+        patch.dict(
+            os.environ,
+            GEMINI_API_KEY="offline-only",
+            REVIEWPULSE_DEMO_PASSWORD=secrets.token_hex(20) + "a2",
+            REVIEWPULSE_CORS_ORIGINS=WEB,
+        ),
+        patch.object(review_analyzer.genai, "Client") as factory,
+    ):
         factory.return_value.models.generate_content.side_effect = provider.respond
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind(("127.0.0.1", 8001))
+        sock.bind(("127.0.0.1", API_PORT))
         server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
-        worker = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        worker = threading.Thread(
+            target=server.run, kwargs={"sockets": [sock]}, daemon=True
+        )
         worker.start()
         try:
             for _ in range(100):
@@ -215,7 +279,13 @@ def main():
                 time.sleep(0.05)
             assert server.started, "Temporary server failed to start"
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(channel="chrome", headless=True)
+                executable = os.getenv("REVIEWPULSE_SMOKE_BROWSER")
+                options = (
+                    {"executable_path": executable}
+                    if executable
+                    else {"channel": "chrome"}
+                )
+                browser = pw.chromium.launch(headless=True, **options)
                 try:
                     exercise(browser.new_page(), provider)
                 finally:

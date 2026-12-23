@@ -1,24 +1,20 @@
-from ..schemas import Review, Analysis, Task
+from ..schemas import Analysis, Review, Task
 from .evidence import has_evidence
-
 
 MIN_CLUSTER_SIZE = 3
 
 
 def calculate_priority(
-    cluster_reviews: list[Review],
-    cluster_analyses: list[Analysis]
+    cluster_reviews: list[Review], cluster_analyses: list[Analysis]
 ) -> str:
 
     size = len(cluster_reviews)
 
-    average_rating = sum(
-        review.rating for review in cluster_reviews
-    ) / size
+    average_rating = sum(review.rating for review in cluster_reviews) / size
 
-    average_sentiment = sum(
-        analysis.score for analysis in cluster_analyses
-    ) / len(cluster_analyses)
+    average_sentiment = sum(analysis.score for analysis in cluster_analyses) / len(
+        cluster_analyses
+    )
 
     severity = 0
 
@@ -53,25 +49,16 @@ def calculate_priority(
 
 
 def generate_tasks(
-    reviews: list[Review],
-    analyses: list[Analysis],
-    clusters: list[list[int]]
+    reviews: list[Review], analyses: list[Analysis], clusters: list[list[int]]
 ) -> list[Task]:
 
     tasks = []
 
-    review_map = {
-        review.id: review
-        for review in reviews
-    }
+    review_map = {review.id: review for review in reviews}
 
-    analysis_map = {
-        analysis.review_id: analysis
-        for analysis in analyses
-    }
+    analysis_map = {analysis.review_id: analysis for analysis in analyses}
 
     for cluster in clusters:
-
         valid_ids = [
             review_id
             for review_id in dict.fromkeys(cluster)
@@ -83,15 +70,9 @@ def generate_tasks(
         if len(valid_ids) < MIN_CLUSTER_SIZE:
             continue
 
-        cluster_reviews = [
-            review_map[review_id]
-            for review_id in valid_ids
-        ]
+        cluster_reviews = [review_map[review_id] for review_id in valid_ids]
 
-        cluster_analyses = [
-            analysis_map[review_id]
-            for review_id in valid_ids
-        ]
+        cluster_analyses = [analysis_map[review_id] for review_id in valid_ids]
 
         tasks.append(describe_card(len(tasks) + 1, cluster_reviews, cluster_analyses))
 
@@ -106,19 +87,16 @@ def describe_card(task_id, cluster_reviews, cluster_analyses):
     category = representative.category
     root_cause = representative.root_cause
 
-    priority = calculate_priority(
-        cluster_reviews,
-        cluster_analyses
-    )
+    priority = calculate_priority(cluster_reviews, cluster_analyses)
 
     if category == "Feature Request":
         title = f"Evaluate: {root_cause}"
     else:
         title = f"Investigate: {root_cause}"
 
-    average_rating = sum(
-        review.rating for review in cluster_reviews
-    ) / len(cluster_reviews)
+    average_rating = sum(review.rating for review in cluster_reviews) / len(
+        cluster_reviews
+    )
 
     description = (
         f"Category: {category}\n"
@@ -136,5 +114,5 @@ def describe_card(task_id, cluster_reviews, cluster_analyses):
         category=category,
         priority=priority,
         status="To Do",
-        review_ids=valid_ids
+        review_ids=valid_ids,
     )

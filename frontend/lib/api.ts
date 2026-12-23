@@ -1,9 +1,10 @@
 // The only place the frontend talks to the backend. Pages call these functions,
 // never fetch() directly, so endpoint changes stay in this file.
 
-import type { Analysis, AnalysisSummary, AnalyticsReport, Category, GeminiKeyStatus, Job, Member, PendingState, Priority, Project, Review, Status, Task, UploadResult, User } from './types';
+import type { Analysis, AnalyticsReport, Category, GeminiKeyStatus, Job, Member, PendingState, Priority, Project, Review, Status, Task, TaskNote, UploadResult, User } from './types';
 
-const BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
+const API_ORIGIN = process.env.NEXT_PUBLIC_API_URL;
+const BASE = API_ORIGIN === '/' ? '' : API_ORIGIN || 'http://127.0.0.1:8000';
 
 // The local ReviewPulse API seeds project 1. The project bar replaces this with the user's choice.
 export const DEFAULT_PROJECT_ID = 1;
@@ -119,13 +120,8 @@ export const getAnalyses = (projectId = activeProject) =>
 export const getPending = (projectId = activeProject) =>
   request<PendingState>(`${project(projectId)}/analyses/pending`);
 
-export const analyzeReviews = (projectId = activeProject) =>
-  request<AnalysisSummary>(`${project(projectId)}/analyze`, { method: 'POST' });
-
-export const retryPending = (projectId = activeProject) =>
-  request<AnalysisSummary | { status: 'idle'; pending_review_ids: number[] }>(
-    `${project(projectId)}/analyses/retry`, { method: 'POST' },
-  );
+export const queueAnalysis = (mode: 'full' | 'incremental', projectId = activeProject) =>
+  request<{ job_id: string }>(`${project(projectId)}/analysis?mode=${mode}`, { method: 'POST' });
 
 // ---- Owner actions (Ömer's backend; all three are owner-only, 403 otherwise) ----
 
@@ -200,6 +196,15 @@ export const importFromStore = (projectId = activeProject) =>
 export const getJob = (jobId: string, projectId = activeProject) =>
   request<Job>(`${project(projectId)}/jobs/${jobId}`);
 
+export async function waitForJob(jobId: string, projectId: number) {
+  for (let attempt = 0; attempt < 600; attempt++) {
+    const job = await getJob(jobId, projectId);
+    if (job.status !== 'queued' && job.status !== 'running') return job;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  throw new Error('This job is still running. Return to the project later to see its results.');
+}
+
 // ---- People ----
 
 export const getMe = () => request<User>('/api/auth/me');
@@ -228,3 +233,14 @@ export const getGeminiKeyStatus = () => request<GeminiKeyStatus>('/api/admin/gem
 
 export const setGeminiKey = (key: string) =>
   request<void>('/api/admin/gemini-key', { method: 'PUT', body: JSON.stringify({ key }) });
+
+export const getTaskReviews = (taskId: number, projectId = activeProject) =>
+  request<Review[]>(`${project(projectId)}/tasks/${taskId}/reviews`);
+
+export const getTaskNotes = (taskId: number, projectId = activeProject) =>
+  request<TaskNote[]>(`${project(projectId)}/tasks/${taskId}/notes`);
+
+export const addTaskNote = (taskId: number, text: string, projectId = activeProject) =>
+  request<TaskNote>(`${project(projectId)}/tasks/${taskId}/notes`, { method: 'POST', body: JSON.stringify({ text }) });
+
+export const getJobs = (projectId = activeProject) => request<Job[]>(`${project(projectId)}/jobs`);

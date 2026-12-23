@@ -1,7 +1,8 @@
-from backend.tests.fixtures_d4 import prepare_board
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+
+from backend.tests.fixtures_d4 import prepare_board
 
 from . import database
 from .schemas import Task
@@ -10,11 +11,9 @@ from .schemas import Task
 def test_cluster_expansion():
 
     with TemporaryDirectory() as temp_dir:
-
         test_db = Path(temp_dir) / "test_expansion.db"
 
         with patch.object(database, "DB", test_db):
-
             prepare_board(assignee=True)
 
             # Create the original task
@@ -27,12 +26,10 @@ def test_cluster_expansion():
                 status="In Progress",
                 review_ids=[1, 2, 3],
                 assignee_id=7,
-                due_date="2026-12-20"
+                due_date="2026-12-20",
             )
 
-            first_result = database.save_generated_tasks(
-                [original_task]
-            )
+            first_result = database.save_generated_tasks([original_task])
 
             original_id = first_result[0].id
 
@@ -46,12 +43,10 @@ def test_cluster_expansion():
                 category="Crash/Bug",
                 priority="Critical",
                 status="To Do",
-                review_ids=[1, 2, 3, 4, 5]
+                review_ids=[1, 2, 3, 4, 5],
             )
 
-            second_result = database.save_generated_tasks(
-                [expanded_task]
-            )
+            second_result = database.save_generated_tasks([expanded_task])
 
             updated_task = second_result[0]
 
@@ -61,9 +56,7 @@ def test_cluster_expansion():
             print("TEST 2 PASSED: Original task ID preserved")
 
             # Check expanded review cluster
-            assert set(updated_task.review_ids) == {
-                1, 2, 3, 4, 5
-            }
+            assert set(updated_task.review_ids) == {1, 2, 3, 4, 5}
 
             print("TEST 3 PASSED: Review cluster expanded")
 
@@ -90,7 +83,7 @@ def test_cluster_expansion():
             # Check database records
             stored = database.get_tasks()
             count = len(stored)
-            persisted_task, = stored
+            (persisted_task,) = stored
 
             assert count == 1
             assert persisted_task == updated_task

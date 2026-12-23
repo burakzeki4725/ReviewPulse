@@ -6,13 +6,16 @@ import os
 
 import pytest
 
-from backend import benchmark_ai as bench, database
-from backend.services import pending, profiling, review_analyzer as ai
+from backend import benchmark_ai as bench
+from backend import database
+from backend.services import pending, profiling
+from backend.services import review_analyzer as ai
 
 
-@pytest.mark.parametrize("count,size,workers", [
-    (n, b, c) for n in (20, 50, 100) for b, c in ((10, 2), (20, 2), (25, 2), (20, 3))
-])
+@pytest.mark.parametrize(
+    "count,size,workers",
+    [(n, b, c) for n in (20, 50, 100) for b, c in ((10, 2), (20, 2), (25, 2), (20, 3))],
+)
 def test_matrix_offline(count, size, workers, monkeypatch, tmp_path):
     existing = tmp_path / "keep.db"
     existing.write_bytes(b"untouched")
@@ -32,10 +35,18 @@ def test_matrix_offline(count, size, workers, monkeypatch, tmp_path):
     assert all(b["tokens_reported"] is None for b in r["batches"])
     wall = r["wall"]
     assert wall["total_pipeline_ms"] >= wall["compute_ms"] + wall["persistence_ms"]
-    assert wall["compute_ms"] >= wall["analysis_ms"] >= wall["batch_preparation_ms"] >= 0
+    assert (
+        wall["compute_ms"] >= wall["analysis_ms"] >= wall["batch_preparation_ms"] >= 0
+    )
     assert wall["clustering_ms"] > 0 and wall["task_generation_ms"] > 0
     assert wall["persistence_ms"] > 0
-    for field in ("prompt_ms", "pii_masking_ms", "request_ms", "parse_ms", "validation_ms"):
+    for field in (
+        "prompt_ms",
+        "pii_masking_ms",
+        "request_ms",
+        "parse_ms",
+        "validation_ms",
+    ):
         assert r["worker_sums"][field] > 0
 
 
@@ -84,16 +95,26 @@ def test_report_is_safe_and_round_trips(monkeypatch, tmp_path, capsys):
     monkeypatch.setenv("GEMINI_API_KEY", "dummy-secret-canary")
     monkeypatch.setattr(ai, "BATCH_SIZE", 10)  # Exercise two CSV batch rows.
     original = bench.load_reviews(20)
-    original[0] = original[0].model_copy(update={
-        "reviewer_nickname": "SensitiveName", "title": "secret-title",
-        "text": "SensitiveName test@example.org private-text",
-    })
+    original[0] = original[0].model_copy(
+        update={
+            "reviewer_nickname": "SensitiveName",
+            "title": "secret-title",
+            "text": "SensitiveName test@example.org private-text",
+        }
+    )
     monkeypatch.setattr(bench, "load_reviews", lambda count: original)
     assert bench.main(["--output", str(tmp_path)]) == 0
-    directory, = tmp_path.iterdir()
+    (directory,) = tmp_path.iterdir()
     text = capsys.readouterr().out + "".join(f.read_text() for f in directory.iterdir())
-    for value in ("dummy-secret-canary", "test@example.org", "SensitiveName",
-                  "private-text", "secret-title", "Settings crash", "root_cause"):
+    for value in (
+        "dummy-secret-canary",
+        "test@example.org",
+        "SensitiveName",
+        "private-text",
+        "secret-title",
+        "Settings crash",
+        "root_cause",
+    ):
         assert value not in text
     parsed = json.loads((directory / "profile.json").read_text())
     for name, expected in (("summary", 1), ("batches", 2), ("attempts", 2)):
@@ -101,7 +122,10 @@ def test_report_is_safe_and_round_trips(monkeypatch, tmp_path, capsys):
             data = list(csv.DictReader(f))
         assert len(data) == expected
         if name == "summary":
-            assert float(data[0]["wall_total_pipeline_ms"]) == parsed["wall"]["total_pipeline_ms"]
+            assert (
+                float(data[0]["wall_total_pipeline_ms"])
+                == parsed["wall"]["total_pipeline_ms"]
+            )
     with pytest.raises(FileExistsError):
         bench.export_report(parsed, directory)
 
@@ -128,5 +152,7 @@ def test_release_defaults_persist_all_batches():
     assert report["complete"] and report["saved"] == 100 and report["pending"] == 0
     assert report["requests"] == 5 and report["workers"] == 2
     assert report["wall"]["persistence_ms"] > 0 and report["nfr_3"] == "not_evaluated"
-    assert all(b["compact"] and b["reviews"] == 20 and b["models"] == "gemini-3.5-flash-lite"
-               for b in report["batches"])
+    assert all(
+        b["compact"] and b["reviews"] == 20 and b["models"] == "gemini-3.5-flash-lite"
+        for b in report["batches"]
+    )

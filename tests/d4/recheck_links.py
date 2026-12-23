@@ -1,7 +1,7 @@
 """Additional checks on the native 20-review seed. Original Z01-Z03 remain unchanged."""
+
 import pytest
 from fastapi.testclient import TestClient
-from backend.tests.fixtures_d4 import owner_headers
 
 from backend import database
 from backend.main import app
@@ -9,6 +9,7 @@ from backend.models import Cluster, Review, Task
 from backend.schemas import Review as ReviewInput
 from backend.services.pipeline import build_results
 from backend.test_api import mock_analyze_reviews
+from backend.tests.fixtures_d4 import owner_headers
 
 P = "/api/projects/1"
 
@@ -41,7 +42,14 @@ def test_z04_native_generated_links(api):
     reread = api.get(P + "/tasks")
     assert reread.status_code == 200
     saved = next(t for t in reread.json() if t["id"] == created.json()["id"])
-    print("sources", card.review_ids, "saved", saved["review_ids"], "cluster", saved["cluster_id"])
+    print(
+        "sources",
+        card.review_ids,
+        "saved",
+        saved["review_ids"],
+        "cluster",
+        saved["cluster_id"],
+    )
     assert saved["review_ids"] == card.review_ids
     assert saved["cluster_id"] is not None
 
@@ -54,8 +62,16 @@ def test_z05_linked_cluster_control(api):
         db.flush()
         for rid in card.review_ids:
             db.get(Review, rid).cluster_id = cluster.id
-        db.add(Task(id=1, project_id=1, cluster_id=cluster.id, title=card.title,
-                    category=card.category, priority=card.priority))
+        db.add(
+            Task(
+                id=1,
+                project_id=1,
+                cluster_id=cluster.id,
+                title=card.title,
+                category=card.category,
+                priority=card.priority,
+            )
+        )
         db.commit()
     patch = api.patch(P + "/tasks/1/status", json={"status": "Resolved"})
     assert patch.status_code == 200
@@ -69,11 +85,14 @@ def test_z05_linked_cluster_control(api):
     print("explicit cluster after PATCH and GET", ids, "three exact texts")
 
 
-@pytest.mark.parametrize("method,path,body", [
-    ("GET", "/api/projects", None),
-    ("POST", "/api/projects", {"name": "Offline", "app_id": "4254"}),
-    ("POST", P + "/tasks", {"title": "Offline"}),
-])
+@pytest.mark.parametrize(
+    "method,path,body",
+    [
+        ("GET", "/api/projects", None),
+        ("POST", "/api/projects", {"name": "Offline", "app_id": "4254"}),
+        ("POST", P + "/tasks", {"title": "Offline"}),
+    ],
+)
 def test_s02_new_routes_require_jwt(api, method, path, body):
     before = (api.get("/api/projects").json(), api.get(P + "/tasks").json())
     del api.headers["authorization"]

@@ -1,12 +1,11 @@
 """Local JWT sessions. Resolve active users and project roles from SQL on each request."""
+
 import os
 import secrets
 import time
-from pathlib import Path
 
 import bcrypt
 import jwt
-from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.exc import IntegrityError
@@ -22,7 +21,6 @@ bearer = HTTPBearer(auto_error=False)
 ISSUER = "reviewpulse"
 AUDIENCE = "reviewpulse-api"
 TTL = 24 * 60 * 60
-load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 _KEY = os.getenv("REVIEWPULSE_JWT_SECRET") or secrets.token_urlsafe(48)
 if len(_KEY.encode()) < 32:
     raise RuntimeError("Configure at least 32 random bytes for REVIEWPULSE_JWT_SECRET")
@@ -38,18 +36,36 @@ def hash_password(password: str) -> str:
 
 def issue_token(user_id: int) -> str:
     now = int(time.time())
-    return jwt.encode(dict(sub=str(user_id), iss=ISSUER, aud=AUDIENCE, iat=now,
-                           exp=now + TTL, jti=secrets.token_hex(16)), _KEY, algorithm="HS256")
+    return jwt.encode(
+        dict(
+            sub=str(user_id),
+            iss=ISSUER,
+            aud=AUDIENCE,
+            iat=now,
+            exp=now + TTL,
+            jti=secrets.token_hex(16),
+        ),
+        _KEY,
+        algorithm="HS256",
+    )
 
 
 def unauthorized():
-    return HTTPException(401, "Valid sign-in required", headers={"WWW-Authenticate": "Bearer"})
+    return HTTPException(
+        401, "Valid sign-in required", headers={"WWW-Authenticate": "Bearer"}
+    )
 
 
 def token_subject(token: str) -> int:
     try:
-        claims = jwt.decode(token, _KEY, algorithms=["HS256"], issuer=ISSUER,
-                            audience=AUDIENCE, options={"require": ["sub", "iat", "exp", "jti"]})
+        claims = jwt.decode(
+            token,
+            _KEY,
+            algorithms=["HS256"],
+            issuer=ISSUER,
+            audience=AUDIENCE,
+            options={"require": ["sub", "iat", "exp", "jti"]},
+        )
         uid = int(claims["sub"])
         if not (0 < uid < 2**63 and 0 < claims["exp"] - claims["iat"] <= TTL):
             raise ValueError
@@ -58,8 +74,10 @@ def token_subject(token: str) -> int:
         raise unauthorized() from None
 
 
-def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
-                 db: Session = Depends(get_db)):
+def current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
+):
     if not credentials:
         raise unauthorized()
     user = db.get(User, token_subject(credentials.credentials))
@@ -68,7 +86,9 @@ def current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bear
     return user
 
 
-def membership(project_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def membership(
+    project_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
     member = db.get(ProjectMember, (user.id, project_id))
     if member:
         return member
@@ -104,14 +124,19 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
         raise unauthorized()
     user_id = user.id
     db.close()  # Release the read connection before waiting on a busy login guard.
-    with project_lock(user_id, wait=True, namespace=1358047), get_session_local().begin() as login_db:
+    with (
+        project_lock(user_id, wait=True, namespace=1358047),
+        get_session_local().begin() as login_db,
+    ):
         user = login_db.get(User, user_id)
         now = int(time.time())
         guard = login_db.get(LoginGuard, user_id)
         if guard and guard.blocked_until > now:
             raise HTTPException(429, "Sign-in blocked. Try again in 15 minutes")
         enabled = user and user.active and user.password_hash.startswith("$2")
-        valid = bcrypt.checkpw(body.password.encode(), user.password_hash.encode() if enabled else _DUMMY)
+        valid = bcrypt.checkpw(
+            body.password.encode(), user.password_hash.encode() if enabled else _DUMMY
+        )
         if enabled and valid:
             if guard:
                 login_db.delete(guard)
@@ -129,6 +154,6 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
     return TokenResponse(access_token=issue_token(user_id))
 
 
-@router.get('/me', response_model=UserOut)
+@router.get("/me", response_model=UserOut)
 def read_account(user: User = Depends(current_user)):
     return user

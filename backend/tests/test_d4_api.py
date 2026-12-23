@@ -1,11 +1,13 @@
 """One focused, executable API case per method and route. No external inference."""
+
 import pytest
 from fastapi.testclient import TestClient
-from backend.tests.fixtures_d4 import owner_headers
 
 from backend.main import app
-from backend.services import pending, review_analyzer as ai
+from backend.services import pending
+from backend.services import review_analyzer as ai
 from backend.test_api import mock_analyze_reviews
+from backend.tests.fixtures_d4 import owner_headers
 
 P = "/api/projects/1"
 
@@ -14,6 +16,7 @@ P = "/api/projects/1"
 def api(monkeypatch):
     def one_issue(key, number, rows):
         return mock_analyze_reviews(rows)
+
     monkeypatch.setattr(ai, "process_batch", one_issue)
     with TestClient(app, headers=owner_headers()) as client:
         yield client
@@ -29,7 +32,9 @@ def test_a02_reviews(api):
     res = api.get(P + "/reviews")
     assert res.status_code == 200
     assert [r["id"] for r in res.json()] == list(range(1, 21))
-    assert all(r["source"] == "synthetic" and "reviewer_nickname" not in r for r in res.json())
+    assert all(
+        r["source"] == "synthetic" and "reviewer_nickname" not in r for r in res.json()
+    )
     assert api.get("/api/projects/99/reviews").status_code == 404
 
 
@@ -53,7 +58,9 @@ def test_a04_move(api):
     assert api.patch(path, json={"status": "Resolved"}).status_code == 200
     for invalid in ({}, {"status": "Done"}, {"status": None}):
         assert api.patch(path, json=invalid).status_code == 422
-    assert api.patch(P + "/tasks/999/status", json={"status": "To Do"}).status_code == 404
+    assert (
+        api.patch(P + "/tasks/999/status", json={"status": "To Do"}).status_code == 404
+    )
     assert api.get(P + "/tasks").json() == [dict(task, status="Resolved")]
 
 

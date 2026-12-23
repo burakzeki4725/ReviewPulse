@@ -18,13 +18,13 @@ class ProjectBusy(Exception):
 
 
 # PostgreSQL session locks must stay on the same connection as the writes they guard.
-locked_connection = ContextVar('locked_connection', default=None)
+locked_connection = ContextVar("locked_connection", default=None)
 _memory_lock = Lock()
 
 
 # Both variants lock per open file, so they also exclude other threads in this process,
 # and the operating system releases them if the process dies.
-if sys.platform == 'win32':
+if sys.platform == "win32":
     import msvcrt
 
     def _lock_file(handle, wait):
@@ -59,11 +59,13 @@ else:
 @contextmanager
 def project_lock(key: int, *, wait: bool = False, namespace: int = 1358046):
     engine = database.get_engine()
-    if engine.dialect.name == 'postgresql':
+    if engine.dialect.name == "postgresql":
         with engine.connect() as connection:
-            statement = 'pg_advisory_lock' if wait else 'pg_try_advisory_lock'
-            acquired = connection.scalar(text(f'SELECT {statement}(:namespace, :key)'),
-                                         {'namespace': namespace, 'key': key})
+            statement = "pg_advisory_lock" if wait else "pg_try_advisory_lock"
+            acquired = connection.scalar(
+                text(f"SELECT {statement}(:namespace, :key)"),
+                {"namespace": namespace, "key": key},
+            )
             connection.commit()
             if not wait and not acquired:
                 raise ProjectBusy
@@ -76,15 +78,17 @@ def project_lock(key: int, *, wait: bool = False, namespace: int = 1358046):
                 if not connection.invalidated:
                     connection.rollback()
                     try:
-                        connection.execute(text('SELECT pg_advisory_unlock(:namespace, :key)'),
-                                           {'namespace': namespace, 'key': key})
+                        connection.execute(
+                            text("SELECT pg_advisory_unlock(:namespace, :key)"),
+                            {"namespace": namespace, "key": key},
+                        )
                         connection.commit()
                     except BaseException:
                         connection.invalidate()
                         raise
-    elif engine.dialect.name == 'sqlite':
+    elif engine.dialect.name == "sqlite":
         filename = engine.url.database
-        if filename in (None, '', ':memory:'):
+        if filename in (None, "", ":memory:"):
             if not _memory_lock.acquire(blocking=wait):
                 raise ProjectBusy
             try:
@@ -94,14 +98,14 @@ def project_lock(key: int, *, wait: bool = False, namespace: int = 1358046):
             return
 
         path = Path(filename).resolve()
-        lock_dir = path.with_name(path.name + '.locks')
+        lock_dir = path.with_name(path.name + ".locks")
         lock_dir.mkdir(mode=0o700, exist_ok=True)
         # Keep the lock inode in place even when the process holding it exits.
-        with (lock_dir / f'{namespace}-{key}').open('a') as handle:
+        with (lock_dir / f"{namespace}-{key}").open("a") as handle:
             _lock_file(handle, wait)
             try:
                 yield
             finally:
                 _unlock_file(handle)
     else:
-        raise RuntimeError('ReviewPulse requires PostgreSQL or SQLite')
+        raise RuntimeError("ReviewPulse requires PostgreSQL or SQLite")

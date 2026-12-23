@@ -22,7 +22,9 @@ def normalize(text):
 def alias_pattern(nickname):
     name = normalize(nickname or "").strip().lstrip("@").strip()
     if name:
-        return re.compile(r"(?<!\w)@?" + re.escape(name) + r"(?!\w)(?:[.-]\w+)*", re.IGNORECASE)
+        return re.compile(
+            r"(?<!\w)@?" + re.escape(name) + r"(?!\w)(?:[.-]\w+)*", re.IGNORECASE
+        )
     return None
 
 
@@ -31,13 +33,16 @@ def _contacts(text: str) -> str:
     text = normalize(text)
     text = re.sub(r"(?i)\b(?:(?:https?|ftp)://|www\.)[^\s<>]+", "[URL]", text)
     text = re.sub(r"[\w.+%-]+@[\w.-]+\.[^\W\d_]{2,}", "[EMAIL]", text)
-    text = re.sub(r"(?i)(?<![\w@.])(?:[\w-]+\.)+[a-z]{2,}\b(?:[/?#][^\s<>]*)?", "[URL]", text)
-    text = re.sub(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", "[IP]", text)
     text = re.sub(
-        r"(?<!\w)\+?\(?(?:\d[ \t().-]*){9,}\d(?!\w)", "[PHONE]", text
+        r"(?i)(?<![\w@.])(?:[\w-]+\.)+[a-z]{2,}\b(?:[/?#][^\s<>]*)?", "[URL]", text
     )
-    text = re.sub(r"(?i)\b(phone|tel|mobile|call me)\s*[:=]?\s*\+?(?:\d[ ()-]*){6,}\d",
-                  "[PHONE]", text)
+    text = re.sub(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", "[IP]", text)
+    text = re.sub(r"(?<!\w)\+?\(?(?:\d[ \t().-]*){9,}\d(?!\w)", "[PHONE]", text)
+    text = re.sub(
+        r"(?i)\b(phone|tel|mobile|call me)\s*[:=]?\s*\+?(?:\d[ ()-]*){6,}\d",
+        "[PHONE]",
+        text,
+    )
     return text
 
 
@@ -46,8 +51,11 @@ def redact_personal_info(text: str, nickname: str | None = None) -> str:
     pattern = alias_pattern(nickname)
     if pattern:
         text = pattern.sub("[NICKNAME]", text)
-    text = re.sub(r"(?i)\b(?:user(?:name)?|nickname|reviewer)\s*[:=]\s*(?:\[NICKNAME\]|@?[\w.-]+)",
-                  "[NICKNAME]", text)
+    text = re.sub(
+        r"(?i)\b(?:user(?:name)?|nickname|reviewer)\s*[:=]\s*(?:\[NICKNAME\]|@?[\w.-]+)",
+        "[NICKNAME]",
+        text,
+    )
     text = re.sub(r"(?<!\w)@[\w-]+(?:\.[\w-]+)*", "[NICKNAME]", text)
     return text
 
@@ -60,10 +68,15 @@ def register_nickname(db, review, nickname):
         raise ValueError("Flush the review before registering its nickname")
     pattern = alias_pattern(nickname)
     fields = (_contacts(review.title), _contacts(review.text))
-    spans = [[match.span() for match in pattern.finditer(text)] if pattern else []
-             for text in fields]
-    db.merge(ReviewMask(review_id=review.id, digest=fingerprint(review),
-                        spans=json.dumps(spans)))
+    spans = [
+        [match.span() for match in pattern.finditer(text)] if pattern else []
+        for text in fields
+    ]
+    db.merge(
+        ReviewMask(
+            review_id=review.id, digest=fingerprint(review), spans=json.dumps(spans)
+        )
+    )
 
 
 class StaleMask(ValueError):

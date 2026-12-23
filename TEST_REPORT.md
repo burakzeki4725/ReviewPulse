@@ -1,5 +1,7 @@
 # AI integration regression report
 
+Güncel bütünleşik sonuçlar ve test kapsamı [final doğrulama raporunda](FINAL_VALIDATION.md) yer alır. Aşağıdaki kayıtlar önceki test koşularına aittir.
+
 **14 December 2026** · Local feature branch based on dev `a4ef4b9`. Python 3.14.3, Node.js 26.15.0, npm 11.21.3, Next.js 15.5.29. Automated regression used temporary databases and blocked or mocked provider clients. A separately authorized live run is documented below. No new 100-review benchmark was run.
 
 ## Results

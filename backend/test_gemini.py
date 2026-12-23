@@ -1,6 +1,7 @@
-import os
 import json
+import os
 from pathlib import Path
+
 from dotenv import load_dotenv
 from google import genai
 
@@ -37,9 +38,7 @@ def main():
 
         Return only valid JSON.
         """,
-        config={
-            "response_mime_type": "application/json"
-        }
+        config={"response_mime_type": "application/json"},
     )
 
     result = json.loads(response.text)

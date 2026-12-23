@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CloudDownload, FileUp, LoaderCircle } from 'lucide-react';
-import { getJob, importFromStore, uploadReviews } from '@/lib/api';
+import { getActiveProject, importFromStore, uploadReviews, waitForJob } from '@/lib/api';
 import type { Job } from '@/lib/types';
 import { refreshAnalysisViews } from '@/lib/use-data';
 import { useProject } from '@/components/project-bar';
@@ -15,8 +15,6 @@ import { Card, CardContent } from '@/components/ui/card';
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB, enforced by the backend too (413)
 const ACCEPTED = ['.csv', '.json'];
-const POLL_MS = 2000;
-const DONE: Job['status'][] = ['success', 'pending', 'failed'];
 
 type Status =
   | { kind: 'idle' }
@@ -33,7 +31,10 @@ export default function UploadReviews() {
   const [problem, setProblem] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
 
   function pick(f: File | undefined) {
     setProblem(null);
@@ -46,28 +47,19 @@ export default function UploadReviews() {
     setFile(f);
   }
 
-  /** Follows a background job until it ends, or returns null when this page closes. */
-  async function follow(jobId: string) {
-    while (alive.current) {
-      await new Promise((r) => setTimeout(r, POLL_MS));
-      const job = await getJob(jobId);
-      if (DONE.includes(job.status)) return alive.current ? job : null;
-    }
-    return null;
-  }
-
   const fail = (e: unknown) => {
     if (alive.current) setStatus({ kind: 'error', text: e instanceof Error ? e.message.replace(/^API error \d+: /, '') : String(e) });
   };
 
   async function fetchFromStore() {
     setStatus({ kind: 'fetching' });
+    const projectId = getActiveProject();
     try {
-      const job = await follow((await importFromStore()).job_id);
-      if (!job) return;
+      const job = await waitForJob((await importFromStore(projectId)).job_id, projectId);
+      if (getActiveProject() === projectId) refreshAnalysisViews();
+      if (!alive.current) return;
       if (job.feed_error) setStatus({ kind: 'error', text: job.feed_error });
       else setStatus({ kind: 'done', job, imported: job.imported, updated: job.updated, skipped: job.skipped });
-      refreshAnalysisViews();
     } catch (e) {
       fail(e);
     }
@@ -76,17 +68,18 @@ export default function UploadReviews() {
   async function upload() {
     if (!file) return;
     setStatus({ kind: 'uploading' });
+    const projectId = getActiveProject();
     try {
-      const result = await uploadReviews(file);
+      const result = await uploadReviews(file, projectId);
       const counts = { imported: result.imported, updated: result.updated, skipped: result.skipped };
       setFile(null);
       if (input.current) input.current.value = '';
-      refreshAnalysisViews(); // the new reviews are already saved
+      if (getActiveProject() === projectId) refreshAnalysisViews(); // the new reviews are already saved
       setStatus({ kind: 'analyzing', ...counts });
-      const job = await follow(result.job_id);
-      if (!job) return;
+      const job = await waitForJob(result.job_id, projectId);
+      if (getActiveProject() === projectId) refreshAnalysisViews();
+      if (!alive.current) return;
       setStatus({ kind: 'done', job, ...counts });
-      refreshAnalysisViews();
     } catch (e) {
       fail(e);
     }

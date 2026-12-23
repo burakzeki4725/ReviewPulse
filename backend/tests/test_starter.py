@@ -1,11 +1,11 @@
 import csv
 
 from fastapi.testclient import TestClient
-from backend.tests.fixtures_d4 import owner_headers
 
-from backend.main import app, DATA
+from backend.main import DATA, app
 from backend.services import pipeline
 from backend.test_api import mock_analyze_reviews
+from backend.tests.fixtures_d4 import owner_headers
 
 BASE = "/api/projects/1"
 
@@ -26,14 +26,19 @@ def test_demo(monkeypatch):
         result = client.post(f"{BASE}/analyze").json()
         assert result["total_reviews"] == result["total_analyses"] == 20
         assert result["total_tasks"] == result["total_clusters"] == 1
-        task, = client.get(f"{BASE}/tasks").json()
+        (task,) = client.get(f"{BASE}/tasks").json()
         assert task["status"] == "To Do"
         assert task["priority"] == "Critical"
         assert task["review_ids"] == [1, 2, 3]
         path = f"{BASE}/tasks/{task['id']}/status"
         assert client.patch(path, json={"status": "Resolved"}).status_code == 200
         assert client.patch(path, json={"status": "invalid"}).status_code == 422
-        assert client.patch(f"{BASE}/tasks/999/status", json={"status": "To Do"}).status_code == 404
+        assert (
+            client.patch(
+                f"{BASE}/tasks/999/status", json={"status": "To Do"}
+            ).status_code
+            == 404
+        )
 
     # A new application lifespan must preserve the board without seeding a card.
     with TestClient(app, headers=owner_headers()) as client:

@@ -1,5 +1,4 @@
 import json
-
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -10,8 +9,10 @@ from .services.review_analyzer import analyze_batch
 
 
 # Retain the original Flash-first recovery case alongside the production-order test.
-@patch("backend.services.review_analyzer.MODEL_NAMES",
-       ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"])
+@patch(
+    "backend.services.review_analyzer.MODEL_NAMES",
+    ["gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash"],
+)
 def test_fallback():
 
     reviews = [
@@ -20,7 +21,7 @@ def test_fallback():
             rating=1,
             title="App crash",
             text="The app crashes when opening settings.",
-            date="2026-12-10"
+            date="2026-12-10",
         )
     ]
 
@@ -33,22 +34,24 @@ def test_fallback():
             "error": {
                 "code": 503,
                 "message": "Service unavailable",
-                "status": "UNAVAILABLE"
+                "status": "UNAVAILABLE",
             }
-        }
+        },
     )
 
     # Simulate a successful alternative model response
     successful_response = SimpleNamespace(
-        text=json.dumps([
-            {
-                "review_id": 1,
-                "category": "Crash/Bug",
-                "sentiment": "Negative",
-                "score": -0.9,
-                "root_cause": "Possible settings screen error."
-            }
-        ])
+        text=json.dumps(
+            [
+                {
+                    "review_id": 1,
+                    "category": "Crash/Bug",
+                    "sentiment": "Negative",
+                    "score": -0.9,
+                    "root_cause": "Possible settings screen error.",
+                }
+            ]
+        )
     )
 
     # First model fails twice.
@@ -56,14 +59,12 @@ def test_fallback():
     client.models.generate_content.side_effect = [
         api_error,
         api_error,
-        successful_response
+        successful_response,
     ]
 
     print("Starting fallback test...\n")
 
-    with patch(
-        "backend.services.review_analyzer.time.sleep"
-    ):
+    with patch("backend.services.review_analyzer.time.sleep"):
         analyses = analyze_batch(client, reviews)
 
     assert len(analyses) == 1
@@ -74,15 +75,12 @@ def test_fallback():
 
     calls = client.models.generate_content.call_args_list
 
-    used_models = [
-        call.kwargs["model"]
-        for call in calls
-    ]
+    used_models = [call.kwargs["model"] for call in calls]
 
     assert used_models == [
         "gemini-3.5-flash",
         "gemini-3.5-flash",
-        "gemini-3.5-flash-lite"
+        "gemini-3.5-flash-lite",
     ]
 
     print("\nModels used:")

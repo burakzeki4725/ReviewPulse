@@ -7,8 +7,10 @@ import { BarChart3, KanbanSquare, LogOut, MessageSquareText, ShieldCheck } from 
 import { Sidebar, SidebarBody, SidebarLink } from '@/components/ui/sidebar';
 import SessionGate from '@/components/session-gate';
 import { ProjectBar, ProjectProvider, useProject } from '@/components/project-bar';
-import { getMe, signOut } from '@/lib/api';
+import { getJobs, getMe, signOut } from '@/lib/api';
 import Logo from '@/components/logo';
+import type { Job } from '@/lib/types';
+import { refreshAnalysisViews } from '@/lib/use-data';
 
 const iconClass = 'h-5 w-5 shrink-0 text-neutral-700 dark:text-neutral-200';
 
@@ -74,7 +76,42 @@ function ProjectContent({ children }: { children: React.ReactNode }) {
   return (
     <div key={active.id} className="p-6 md:p-8">
       <ProjectBar />
+      <ProjectJobs projectId={active.id} />
       {children}
     </div>
   );
+}
+
+function ProjectJobs({ projectId }: { projectId: number }) {
+  const [hourly, setHourly] = useState<Job | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let lastCompleted: string | null | undefined;
+
+    async function poll() {
+      try {
+        const jobs = await getJobs(projectId);
+        if (stopped) return;
+        setHourly(jobs.find((job) => job.kind === 'hourly') ?? null);
+        const completed = jobs.find((job) => job.finished_at)?.id ?? null;
+        if (lastCompleted !== undefined && completed !== lastCompleted) refreshAnalysisViews();
+        lastCompleted = completed;
+      } catch {
+        // The Board and Reviews show errors for actions and remain usable between polls.
+      } finally {
+        if (!stopped) timer = setTimeout(poll, 5000);
+      }
+    }
+
+    void poll();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [projectId]);
+
+  if (!hourly) return null;
+  const when = new Date(hourly.finished_at ?? hourly.created_at).toLocaleString();
+  return <p className="mb-3 text-xs text-muted-foreground">
+    Hourly import · {hourly.status} · {when}
+    {(hourly.feed_error || hourly.error) && ` · ${hourly.feed_error ?? hourly.error}`}
+  </p>;
 }

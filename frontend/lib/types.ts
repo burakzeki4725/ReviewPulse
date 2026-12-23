@@ -74,6 +74,9 @@ export type UploadResult = { job_id: string; imported: number; updated: number; 
 
 export type Job = {
   id: string;
+  kind: 'sync' | 'full' | 'feed' | 'hourly';
+  created_at: string;
+  finished_at: string | null;
   status: 'queued' | 'running' | 'success' | 'pending' | 'failed';
   imported: number;
   updated: number;
@@ -95,3 +98,5 @@ export type AnalyticsReport = {
 };
 
 export type GeminiKeyStatus = { configured: boolean; source: 'database' | 'environment' | null };
+
+export type TaskNote = { id: number; author_email: string | null; text: string; created_at: string };
