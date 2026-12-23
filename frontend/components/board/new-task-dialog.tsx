@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { AssigneeSelect, messageOf, TaskTextFields, type TaskText } from '@/components/board/task-fields';
+import Hint from '@/components/hint';
 import { useProject } from '@/components/project-bar';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -18,9 +19,11 @@ export default function NewTaskDialog({ disabled, onCreated }: { disabled: boole
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="outline" disabled={disabled} onClick={() => setOpen(true)}>
-        <Plus /> Add task
-      </Button>
+      <Hint text="Creates a card by hand">
+        <Button variant="outline" disabled={disabled} onClick={() => setOpen(true)}>
+          <Plus /> Add task
+        </Button>
+      </Hint>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           {/* Unmounts on close, so the form is always empty when it opens. */}

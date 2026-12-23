@@ -16,10 +16,10 @@ import { EmptyState, ErrorState, LoadingState, PageHeader } from '@/components/s
 import UploadReviews from '@/components/reviews/upload-reviews';
 import CategoryEditor from '@/components/reviews/category-editor';
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 50;
 
-type Filters = { rating: string; category: string; sentiment: string; from: string; to: string; q: string };
-const NO_FILTERS: Filters = { rating: '', category: '', sentiment: '', from: '', to: '', q: '' };
+type Filters = { rating: string; category: string; sentiment: string; from: string; to: string; version: string; q: string };
+const NO_FILTERS: Filters = { rating: '', category: '', sentiment: '', from: '', to: '', version: '', q: '' };
 
 async function loadReviews() {
   const [results, tasks] = await Promise.all([getReviewResults(), getTasks()]);
@@ -46,7 +46,8 @@ export default function ReviewsPage() {
     if (!data) return [];
     const q = filters.q.trim().toLowerCase();
     return data.reviews
-      .filter((r) => !filters.rating || r.rating === Number(filters.rating))
+      .filter((r) => !filters.rating || filters.rating.split('-').map(Number).includes(r.rating))
+      .filter((r) => !filters.version || r.app_version === filters.version)
       .filter((r) => !filters.from || dayOf(r.date) >= filters.from)
       .filter((r) => !filters.to || dayOf(r.date) <= filters.to)
       .filter((r) => !q || `${r.title} ${r.text}`.toLowerCase().includes(q))
@@ -57,6 +58,11 @@ export default function ReviewsPage() {
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
   }, [data, filters]);
+
+  const versions = useMemo(
+    () => [...new Set(data?.reviews.map((r) => r.app_version))].filter(Boolean).sort((a, b) => b.localeCompare(a, undefined, { numeric: true })),
+    [data],
+  );
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages);
@@ -78,7 +84,8 @@ export default function ReviewsPage() {
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input className="w-56 pl-8" placeholder="Search text" value={filters.q} onChange={(e) => set('q')(e.target.value)} />
             </label>
-            <Select label="Rating" value={filters.rating} onChange={set('rating')} options={['5', '4', '3', '2', '1']} format={(o) => `${o}★`} />
+            <Select label="Rating" value={filters.rating} onChange={set('rating')} options={['5', '4', '3', '2', '1', '1-2']} format={(o) => `${o}★`} />
+            <Select label="App version" value={filters.version} onChange={set('version')} options={versions} />
             <Select label="Category" value={filters.category} onChange={set('category')} options={CATEGORIES} disabled={!data.analyses.size && !filters.category} />
             <Select label="Sentiment" value={filters.sentiment} onChange={set('sentiment')} options={SENTIMENTS} disabled={!data.analyses.size && !filters.sentiment} />
             <label className="flex flex-col gap-1">

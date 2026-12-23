@@ -99,11 +99,12 @@ Copy `.env.example` to `.env` in the project root and restart the backend after 
 
 | Page | What it does |
 | --- | --- |
-| **Board** `/board` | Runs the analysis, retries pending reviews, and shows tasks on a drag-and-drop board. **Add task** creates a card by hand. Selecting a card opens its source reviews, assignee and deadline, with edit and delete for owners. |
-| **Reviews** `/reviews` | Searchable, filterable table with 25 reviews per page, file upload, and manual category correction. Corrected rows are marked **Edited** and survive re-analysis. |
-| **Analytics** `/analytics` | Summary figures and four charts. |
+| **Board** `/board` | Runs the analysis, retries pending reviews, and shows tasks on a drag-and-drop board. **Add task** creates a card by hand. The board filters by category, priority, assignee and text, and **Export CSV** downloads the matching tasks. Selecting a card opens its source reviews, assignee and deadline, with edit and delete for owners. |
+| **Reviews** `/reviews` | Searchable, filterable table with 50 reviews per page, file upload, **Fetch from App Store** for an immediate import, and manual category correction. Corrected rows are marked **Edited** and survive re-analysis. |
+| **Analytics** `/analytics` | For a chosen date range: summary figures, the top three recurring problems, weekly sentiment, ratings by app version, and category, sentiment, rating and daily charts. |
+| **Administration** `/admin` | Gemini key replacement and account deactivation. Visible to administrators only. |
 
-The bar above every page switches between projects and creates new ones. Uploading files, running the analysis, correcting categories and editing or deleting tasks require the **Owner** role. Every member can add and move cards.
+The bar above every page switches between projects and creates new ones. **Project settings** lists the members and lets owners add or remove registered teammates, rename the project, turn the hourly import on or off, and delete the project. Uploading files, running the analysis, correcting categories and editing or deleting tasks require the **Owner** role. Every member can add and move cards.
 
 Where to make changes:
 
@@ -111,10 +112,19 @@ Where to make changes:
 - `lib/types.ts` mirrors `backend/schemas.py`. Change both in the same pull request.
 - `lib/use-data.ts` handles loading, errors and refreshing open pages.
 
-Production build:
+To open the Administration page, grant the role to a registered account while the backend's virtual environment is active, then reload the page:
+
+```bash
+python -m backend.admin user@example.org
+```
+
+Saving a Gemini key there also needs `REVIEWPULSE_SETTINGS_KEY`, described in the next section.
+
+Code check and production build:
 
 ```bash
 cd frontend
+npm run lint
 npm run build
 npm start
 ```
