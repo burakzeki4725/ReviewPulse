@@ -1,4 +1,5 @@
 """Isolated D4 recovery tests for the coordinator, with no SQL or provider."""
+
 from unittest.mock import Mock
 
 import pytest
@@ -52,7 +53,9 @@ def test_u07_restore_input_order(store, monkeypatch):
 def test_u07_release_after_write_error(store, monkeypatch):
     # Arrange
     store.get_pending_rows.return_value = []
-    monkeypatch.setattr(pending, "run_pipeline", Mock(return_value={"analyses": [], "tasks": []}))
+    monkeypatch.setattr(
+        pending, "run_pipeline", Mock(return_value={"analyses": [], "tasks": []})
+    )
     store.publish_analysis.side_effect = OSError("disk full")
     # Act
     with pytest.raises(OSError, match="disk full"):

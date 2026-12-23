@@ -1,7 +1,7 @@
-from .profiling import stage
-from ..schemas import Review, Analysis
-from .review_analyzer import analyze_reviews
+from ..schemas import Analysis, Review
 from .clustering import cluster_reviews
+from .profiling import stage
+from .review_analyzer import analyze_reviews
 from .task_generator import generate_tasks
 
 
@@ -15,7 +15,7 @@ def run_pipeline(reviews: list[Review]) -> dict:
             "total_tasks": 0,
             "analyses": [],
             "clusters": [],
-            "tasks": []
+            "tasks": [],
         }
 
     # Step 1: Analyze reviews using Gemini
@@ -43,5 +43,5 @@ def build_results(reviews: list[Review], analyses: list[Analysis]) -> dict:
         "total_tasks": len(tasks),
         "analyses": analyses,
         "clusters": clusters,
-        "tasks": tasks
+        "tasks": tasks,
     }

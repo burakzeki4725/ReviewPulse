@@ -1,9 +1,9 @@
-from backend.tests.fixtures_d4 import prepare_board
 import tempfile
 from pathlib import Path
 
 from backend import database
 from backend.schemas import Analysis, Task
+from backend.tests.fixtures_d4 import prepare_board
 
 
 def test_database():
@@ -11,11 +11,9 @@ def test_database():
     original_db = database.DB
 
     with tempfile.TemporaryDirectory() as temp_dir:
-
         database.DB = Path(temp_dir) / "test.db"
 
         try:
-
             # Test 1: Initialize database
             prepare_board()
 
@@ -27,7 +25,7 @@ def test_database():
                 category="Crash/Bug",
                 sentiment="Negative",
                 score=-0.9,
-                root_cause="Settings screen crash"
+                root_cause="Settings screen crash",
             )
 
             database.save_analyses([analysis])
@@ -41,9 +39,7 @@ def test_database():
             print("TEST 2 PASSED: Analysis saved")
 
             # Test 3: Update existing analysis
-            updated_analysis = analysis.model_copy(
-                update={"score": -0.8}
-            )
+            updated_analysis = analysis.model_copy(update={"score": -0.8})
 
             database.save_analyses([updated_analysis])
 
@@ -62,12 +58,10 @@ def test_database():
                 category="Crash/Bug",
                 priority="Critical",
                 status="To Do",
-                review_ids=[1, 2, 3]
+                review_ids=[1, 2, 3],
             )
 
-            saved_tasks = database.save_generated_tasks(
-                [task]
-            )
+            saved_tasks = database.save_generated_tasks([task])
 
             assert len(saved_tasks) == 1
             assert saved_tasks[0].id == 1
@@ -90,12 +84,10 @@ def test_database():
                 category="Feature Request",
                 priority="Low",
                 status="To Do",
-                review_ids=[4, 5, 6]
+                review_ids=[4, 5, 6],
             )
 
-            saved_tasks = database.save_generated_tasks(
-                [second_task]
-            )
+            saved_tasks = database.save_generated_tasks([second_task])
 
             assert saved_tasks[0].id == 2
 
@@ -103,12 +95,11 @@ def test_database():
 
             # Test 7: Preserve task status
             from backend.models import Task as Card
+
             with database.get_session_local().begin() as db:
                 db.get(Card, 1).status = "In Progress"
 
-            saved_tasks = database.save_generated_tasks(
-                [task]
-            )
+            saved_tasks = database.save_generated_tasks([task])
 
             assert saved_tasks[0].status == "In Progress"
 
@@ -117,7 +108,6 @@ def test_database():
             print("\nALL DATABASE TESTS PASSED!")
 
         finally:
-
             database.DB = original_db
 
 

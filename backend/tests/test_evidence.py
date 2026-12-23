@@ -4,9 +4,9 @@ from unittest.mock import Mock
 import pytest
 from pydantic import ValidationError
 
-from backend.schemas import Review, Analysis
-from backend.services.review_analyzer import analyze_batch, validate_analysis
+from backend.schemas import Analysis, Review
 from backend.services.clustering import cluster_reviews
+from backend.services.review_analyzer import analyze_batch, validate_analysis
 from backend.services.task_generator import generate_tasks
 
 
@@ -42,12 +42,8 @@ def test_vague_complaint():
     ],
 )
 def test_placeholder_never_creates_a_task(cause):
-    reviews = [
-        Review(id=i, text="Bad", rating=1, date="2026-12-01") for i in range(3)
-    ]
-    results = [
-        complaint(cause).model_copy(update={"review_id": i}) for i in range(3)
-    ]
+    reviews = [Review(id=i, text="Bad", rating=1, date="2026-12-01") for i in range(3)]
+    results = [complaint(cause).model_copy(update={"review_id": i}) for i in range(3)]
     assert cluster_reviews(results) == []
     assert generate_tasks(reviews, results, [[0, 1, 2]]) == []
 
@@ -64,6 +60,4 @@ def test_evidence_boundaries():
     )
     validate_analysis(praise)
     with pytest.raises(ValueError):
-        validate_analysis(
-            praise.model_copy(update={"category": "Feature Request"})
-        )
+        validate_analysis(praise.model_copy(update={"category": "Feature Request"}))

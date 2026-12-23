@@ -1,6 +1,7 @@
 """Explicit relational fixture setup for tests that do not start the API."""
+
 from backend import database
-from backend.models import User, ProjectMember
+from backend.models import ProjectMember, User
 from backend.seed import seed_demo_data
 
 
@@ -18,4 +19,5 @@ def prepare_board(*, assignee=False):
 def owner_headers():
     """Real signed token for the owner created in each disposable DB."""
     from backend.auth import issue_token
+
     return {"Authorization": f"Bearer {issue_token(1)}"}

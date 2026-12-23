@@ -1,4 +1,5 @@
 """D4 component examples. The offline fixture blocks the provider and isolates SQLite."""
+
 import json
 from unittest.mock import Mock, call
 
@@ -15,8 +16,13 @@ def review(i):
 
 
 def issue(i, category="Crash/Bug", cause="Sync freezes"):
-    return Analysis(review_id=i, category=category, sentiment="Negative",
-                    score=-0.9, root_cause=cause)
+    return Analysis(
+        review_id=i,
+        category=category,
+        sentiment="Negative",
+        score=-0.9,
+        root_cause=cause,
+    )
 
 
 def test_u01_batch_failure_preserves_other_results(monkeypatch):
@@ -67,8 +73,12 @@ def test_u03_masks_exact_alias_without_damaging_version():
 
 def test_u04_category_boundary_and_vague_feedback():
     # Arrange
-    items = [issue(1), issue(2, "UX/UI"), issue(3),
-             issue(4, cause="Not enough information")]
+    items = [
+        issue(1),
+        issue(2, "UX/UI"),
+        issue(3),
+        issue(4, cause="Not enough information"),
+    ]
     # Act
     groups = cluster_reviews(items)
     # Assert

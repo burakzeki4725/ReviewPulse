@@ -35,6 +35,8 @@ export function useData<T>(loader: () => Promise<T>) {
     reload();
     window.addEventListener(analysisUpdated, reload);
     return () => {
+      // The latest id is wanted here: it makes any response still in flight stale.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       ++requestId.current;
       window.removeEventListener(analysisUpdated, reload);
     };

@@ -3,12 +3,13 @@
 
 import { useState } from 'react';
 import { LoaderCircle, RotateCw, Sparkles } from 'lucide-react';
-import { SummaryCards } from '@/components/summary-cards';
 import KanbanBoard from '@/components/board/kanban-board';
 import NewTaskDialog from '@/components/board/new-task-dialog';
-import { analyzeReviews, getPending, getTasks, retryPending } from '@/lib/api';
-import type { AnalysisSummary } from '@/lib/types';
+import { getActiveProject, getPending, getTasks, queueAnalysis, waitForJob } from '@/lib/api';
+import { useProject } from '@/components/project-bar';
+import type { Job } from '@/lib/types';
 import { refreshAnalysisViews, useData } from '@/lib/use-data';
+import Hint from '@/components/hint';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '@/components/states';
 
@@ -18,29 +19,29 @@ async function loadBoard() {
 }
 
 export default function BoardPage() {
+  const { isOwner } = useProject();
   const { data, setData, error, loading, reload } = useData(loadBoard);
   const tasks = data?.tasks;
   const [running, setRunning] = useState<'full' | 'retry' | null>(null);
-  const [summary, setSummary] = useState<AnalysisSummary | null>(null);
+  const [summary, setSummary] = useState<Job | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
-  const [idle, setIdle] = useState(false);
-
-  const disabled = !!running || loading || !data;
+  const disabled = !isOwner || !!running || loading || !data;
 
   async function analyze(mode: 'full' | 'retry') {
     setRunning(mode);
     setSummary(null);
     setAnalysisError(null);
-    setIdle(false);
+    const projectId = getActiveProject();
     try {
-      const result = mode === 'retry' ? await retryPending() : await analyzeReviews();
+      const { job_id } = await queueAnalysis(mode === 'retry' ? 'incremental' : 'full', projectId);
+      const result = await waitForJob(job_id, projectId);
       if (result.status === 'success') setSummary(result);
-      else setIdle(true);
+      else setAnalysisError(result.error ?? 'The job failed. Retry from the Board.');
     } catch (e) {
       setAnalysisError(e instanceof Error ? e.message : String(e));
     } finally {
       // Partial failures can also change pending IDs and saved analyses.
-      refreshAnalysisViews();
+      if (getActiveProject() === projectId) refreshAnalysisViews();
       setRunning(null);
     }
   }
@@ -50,38 +51,33 @@ export default function BoardPage() {
       <PageHeader title="Board" description="Tasks generated from user reviews. Drag a card to change its status." />
       <section aria-label="Review analysis" className="mb-6 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
-          <Button disabled={disabled} onClick={() => analyze('full')}>
-            {running === 'full' ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
-            {running === 'full' ? 'Analyzing…' : 'Analyze Reviews'}
-          </Button>
-          <Button variant="outline" disabled={disabled || !data?.pending} onClick={() => analyze('retry')}>
-            {running === 'retry' ? <LoaderCircle className="animate-spin" /> : <RotateCw />}
-            {running === 'retry' ? 'Retrying…' : 'Retry Pending Reviews'}
-          </Button>
+          <Hint text="Sends every review to Gemini and creates or updates tasks">
+            <Button disabled={disabled} onClick={() => analyze('full')}>
+              {running === 'full' ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
+              {running === 'full' ? 'Analyzing…' : 'Analyze Reviews'}
+            </Button>
+          </Hint>
+          <Hint text="Analyzes new, updated and pending reviews">
+            <Button variant="outline" disabled={disabled || !data?.pending} onClick={() => analyze('retry')}>
+              {running === 'retry' ? <LoaderCircle className="animate-spin" /> : <RotateCw />}
+              {running === 'retry' ? 'Retrying…' : 'Retry Pending Reviews'}
+            </Button>
+          </Hint>
           <NewTaskDialog
-            disabled={disabled}
+            disabled={!!running || loading || !data}
             onCreated={(task) => setData((old) => old && { ...old, tasks: [...old.tasks, task] })}
           />
           {data && <span className="text-sm font-medium">Pending analysis · {data.pending}</span>}
         </div>
         {running && <p role="status" className="text-sm">Processing reviews. The board will refresh automatically.</p>}
         {analysisError && <ErrorState message={analysisError} />}
-        {idle && <p role="status" className="text-sm">No pending reviews to retry.</p>}
         {!!data?.pending && !running && (
-          <p className="text-sm">Retry only pending reviews to keep completed results. Analyze Reviews processes all reviews again.</p>
+          <p className="text-sm">Retry pending reviews incrementally to reuse completed results. Analyze Reviews processes all reviews again.</p>
         )}
         {summary && (
-          <>
-            <p role="status" className="text-sm font-medium text-emerald-700">Analysis complete</p>
-            <SummaryCards
-              items={[
-                { label: 'Reviews', value: summary.total_reviews },
-                { label: 'Analyzed', value: summary.total_analyses },
-                { label: 'Clusters', value: summary.total_clusters },
-                { label: 'Tasks saved', value: summary.total_tasks },
-              ]}
-            />
-          </>
+          <p role="status" className="text-sm font-medium text-emerald-700">
+            Analysis complete · {summary.processed} reviews processed
+          </p>
         )}
       </section>
       {loading && !data && <LoadingState />}
@@ -99,7 +95,7 @@ export default function BoardPage() {
       {tasks && tasks.length > 0 && (
         <KanbanBoard
           tasks={tasks}
-          disabled={disabled}
+          disabled={loading || !data}
           onTasksChange={(update) => setData((old) => old && { ...old, tasks: update(old.tasks) })}
         />
       )}

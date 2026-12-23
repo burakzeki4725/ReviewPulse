@@ -1,4 +1,3 @@
-from backend.tests.fixtures_d4 import prepare_board
 from unittest.mock import Mock
 
 import pytest
@@ -8,6 +7,7 @@ from backend.schemas import Analysis, Review, Task
 from backend.services import clustering, pipeline, review_analyzer
 from backend.services.task_generator import calculate_priority
 from backend.test_pipeline import reviews
+from backend.tests.fixtures_d4 import prepare_board
 
 
 def test_empty_input_skips_provider():
@@ -18,9 +18,7 @@ def test_empty_input_skips_provider():
 def test_five_review_pipeline(monkeypatch):
     def classify(items):
         assert [r.id for r in items] == [1, 2, 3, 4, 5]
-        cases = [
-            ("Crash/Bug", "Negative", -0.9, "Crash on opening settings")
-        ] * 3 + [
+        cases = [("Crash/Bug", "Negative", -0.9, "Crash on opening settings")] * 3 + [
             ("Feature Request", "Neutral", 0, "Dark mode requested"),
             ("Other", "Positive", 1, "No issue reported"),
         ]
@@ -58,9 +56,7 @@ def test_clustering_neutral_issue_and_empty_vectors():
         root_cause="Small text",
     )
     assert clustering.is_actionable(item)
-    assert not clustering.is_actionable(
-        item.model_copy(update={"category": "Other"})
-    )
+    assert not clustering.is_actionable(item.model_copy(update={"category": "Other"}))
 
 
 @pytest.mark.parametrize(
@@ -93,7 +89,5 @@ def test_ambiguous_cluster_expansion_rolls_back():
 
     database.save_generated_tasks([task([1, 2, 3]), task([4, 5, 6])])
     with pytest.raises(ValueError, match="Multiple existing"):
-        database.save_generated_tasks(
-            [task([7, 8, 9]), task([1, 2, 3, 4, 5, 6])]
-        )
+        database.save_generated_tasks([task([7, 8, 9]), task([1, 2, 3, 4, 5, 6])])
     assert [t.review_ids for t in database.get_tasks()] == [[1, 2, 3], [4, 5, 6]]

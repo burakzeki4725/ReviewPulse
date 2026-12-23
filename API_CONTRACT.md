@@ -69,13 +69,14 @@ Project routes use `/api/projects/{project_id}` as the base path. Registered act
 | `GET`, `POST /members`, `DELETE /members/{user_id}` | Member to read, owner to write | Member roster, add a registered email as Owner or Developer, or remove another member |
 | `POST /reviews/upload` | Owner | Multipart `file`, CSV or a JSON array, up to 10 MB. HTTP 202 with `job_id`, `imported`, `updated` and `skipped`. |
 | `POST /reviews/import` | Owner | Queue a fetch from the public Apple RSS feed. HTTP 202 with `job_id`. |
-| `POST /analysis` | Owner | Queue incremental analysis and recovery. HTTP 202 with `job_id`. |
+| `POST /analysis` | Owner | Queue incremental analysis and recovery, or request a background full refresh with `?mode=full`. HTTP 202 with `job_id`. |
 | `GET /jobs`, `GET /jobs/{job_id}` | Member | Recent jobs or one job. Includes `status`, timestamps, `processed`, import counts, `error` and `feed_error`. |
 | `GET /reviews` | Member | Existing ID-ordered response without filters. Optional `rating` (repeat for multiple values), `category`, `sentiment`, `start_date`, `end_date`, `app_version`, `page` and `page_size` enable date-descending pagination. |
 | `PATCH /reviews/{review_id}/analysis/category` | Owner | Body with `category`. Returns `Analysis` with `user_edited` set. |
 | `GET`, `POST /tasks` | Member | List or create tasks. List filters are `category`, `priority`, `assignee_id` and `search`. |
 | `GET`, `PATCH`, `DELETE /tasks/{task_id}` | Member to read, owner to write | Read, edit fields, assign an active project member, set or clear a `YYYY-MM-DD` deadline, or delete the card. |
 | `GET /tasks/{task_id}/reviews`, `GET /tasks/export.csv` | Member | Ordered original source reviews, or CSV with the same filters as the task list |
+| `GET`, `POST /tasks/{task_id}/notes` | Member | Read the latest 100 task notes or add a note with `text` (1–2,000 characters). |
 | `GET /analytics` | Member | `start_date` and `end_date` are optional. Returns processed count, category counts, negative ratio, average rating, top clusters, weekly sentiment and ratings by version. |
 | `GET /api/admin/users`, `PATCH /api/admin/users/{user_id}` | Administrator | Account list and activation or deactivation. Send `active` as a boolean. |
 | `GET`, `PUT /api/admin/gemini-key` | Administrator | Read the key source or rotate with a body containing `key`. The server returns HTTP 204 after storing the encrypted value. |

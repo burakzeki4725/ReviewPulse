@@ -4,12 +4,16 @@
 
 import { useMemo, useState } from 'react';
 import { DragDropContext, Draggable, Droppable, type DropResult } from '@hello-pangea/dnd';
-import { Calendar, MessageSquareText } from 'lucide-react';
+import { Calendar, Download, MessageSquareText, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
+import Hint from '@/components/hint';
+import { useProject } from '@/components/project-bar';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
-import { moveTask } from '@/lib/api';
+import { exportTasks, moveTask } from '@/lib/api';
 import TaskDetailDialog from '@/components/board/task-detail-dialog';
 import { CATEGORIES, PRIORITIES, STATUSES, type Category, type Priority, type Status, type Task } from '@/lib/types';
 
@@ -38,6 +42,12 @@ type Props = {
 export default function KanbanBoard({ tasks, onTasksChange, onOpenTask, disabled = false }: Props) {
   const [category, setCategory] = useState<Category | 'All'>('All');
   const [priority, setPriority] = useState<Priority | 'All'>('All');
+  const [assignee, setAssignee] = useState(''); // user id as a string, '' for everyone
+  const [search, setSearch] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const { members, meId } = useProject();
+  const emailOf = useMemo(() => new Map(members.map((m) => [m.user_id, m.email])), [members]);
+  const filtering = category !== 'All' || priority !== 'All' || assignee !== '' || search !== '';
   // Step 3: the board opens the task detail itself unless the page passes its own handler.
   const [openId, setOpenId] = useState<number | null>(null);
   const openTask = onOpenTask ?? ((t: Task) => setOpenId(t.id));
@@ -48,9 +58,34 @@ export default function KanbanBoard({ tasks, onTasksChange, onOpenTask, disabled
       tasks
         .filter((t) => category === 'All' || t.category === category)
         .filter((t) => priority === 'All' || t.priority === priority)
+        .filter((t) => assignee === '' || t.assignee_id === Number(assignee))
+        .filter((t) => `${t.title}\n${t.description}`.toLowerCase().includes(search.trim().toLowerCase()))
         .sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority] || a.id - b.id),
-    [tasks, category, priority],
+    [tasks, category, priority, assignee, search],
   );
+
+  async function download() {
+    setExporting(true);
+    try {
+      const url = URL.createObjectURL(
+        await exportTasks({
+          category: category === 'All' ? undefined : category,
+          priority: priority === 'All' ? undefined : priority,
+          assignee_id: assignee === '' ? undefined : Number(assignee),
+          search: search.trim(),
+        }),
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'reviewpulse-tasks.csv';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      toast.error('Could not export the tasks', { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function handleDragEnd({ destination, source, draggableId }: DropResult) {
     // Dropped outside a column, or back into the same column: nothing to save.
@@ -77,17 +112,38 @@ export default function KanbanBoard({ tasks, onTasksChange, onOpenTask, disabled
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <FilterSelect label="Category" value={category} options={CATEGORIES} onChange={setCategory} />
         <FilterSelect label="Priority" value={priority} options={PRIORITIES} onChange={setPriority} />
-        {(category !== 'All' || priority !== 'All') && (
+        <label className="flex items-center gap-2">
+          <span className="text-muted-foreground">Assignee</span>
+          <select className="h-8 max-w-56 rounded-md border bg-background px-2" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+            <option value="">All</option>
+            {members.map((m) => (
+              <option key={m.user_id} value={m.user_id}>
+                {m.user_id === meId ? 'My tasks' : m.email}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Input className="h-8 w-48" type="search" aria-label="Search tasks" placeholder="Search tasks" value={search} onChange={(e) => setSearch(e.target.value)} />
+        {filtering && (
           <button
             className="text-muted-foreground underline underline-offset-4"
             onClick={() => {
               setCategory('All');
               setPriority('All');
+              setAssignee('');
+              setSearch('');
             }}
           >
             Clear filters
           </button>
         )}
+        <div className="ml-auto">
+          <Hint align="end" text="Downloads the tasks that match the filters">
+            <Button variant="outline" size="sm" disabled={exporting} onClick={download}>
+              <Download /> {exporting ? 'Exporting…' : 'Export CSV'}
+            </Button>
+          </Hint>
+        </div>
       </div>
 
       <DragDropContext onDragEnd={handleDragEnd}>
@@ -98,6 +154,7 @@ export default function KanbanBoard({ tasks, onTasksChange, onOpenTask, disabled
               status={status}
               tasks={visible.filter((t) => t.status === status)}
               onOpenTask={openTask}
+              emailOf={emailOf}
               disabled={disabled}
             />
           ))}
@@ -122,11 +179,13 @@ function TaskColumn({
   status,
   tasks,
   onOpenTask,
+  emailOf,
   disabled,
 }: {
   status: Status;
   tasks: Task[];
   onOpenTask?: (t: Task) => void;
+  emailOf: Map<number, string>;
   disabled: boolean;
 }) {
   return (
@@ -150,7 +209,7 @@ function TaskColumn({
           >
             <div className="space-y-3">
               {tasks.map((task, index) => (
-                <TaskCard key={task.id} task={task} index={index} onOpen={onOpenTask} disabled={disabled} />
+                <TaskCard key={task.id} task={task} index={index} onOpen={onOpenTask} assignee={task.assignee_id === null ? undefined : emailOf.get(task.assignee_id)} disabled={disabled} />
               ))}
             </div>
             {provided.placeholder}
@@ -168,11 +227,13 @@ function TaskCard({
   task,
   index,
   onOpen,
+  assignee,
   disabled,
 }: {
   task: Task;
   index: number;
   onOpen?: (t: Task) => void;
+  assignee?: string;
   disabled: boolean;
 }) {
   const overdue = task.due_date !== null && task.status !== 'Resolved' && new Date(task.due_date) < new Date(new Date().toDateString());
@@ -213,6 +274,12 @@ function TaskCard({
                 <MessageSquareText className="h-3 w-3" />
                 {task.review_ids.length}
               </span>
+              {assignee && (
+                <span className="flex min-w-0 items-center gap-1" title={`Assigned to ${assignee}`}>
+                  <UserRound className="h-3 w-3 shrink-0" />
+                  <span className="max-w-36 truncate">{assignee}</span>
+                </span>
+              )}
               {task.due_date && (
                 <span className={cn('flex items-center gap-1', overdue && 'font-medium text-red-600')}>
                   <Calendar className="h-3 w-3" />

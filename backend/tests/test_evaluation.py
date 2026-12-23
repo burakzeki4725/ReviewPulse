@@ -46,11 +46,10 @@ def test_keyword_hit_cannot_certify_cause():
     assert score([case], [])["missing_ids"] == [case["id"]]
 
 
-def test_cli_scores_saved_predictions_without_inference(
-    tmp_path, monkeypatch, capsys
-):
+def test_cli_scores_saved_predictions_without_inference(tmp_path, monkeypatch, capsys):
     import json
     import sys
+
     from backend.evaluate_ai import main
 
     case = load_cases()[0]
@@ -68,9 +67,7 @@ def test_cli_scores_saved_predictions_without_inference(
             ]
         )
     )
-    monkeypatch.setattr(
-        sys, "argv", ["evaluate_ai", "--predictions", str(path)]
-    )
+    monkeypatch.setattr(sys, "argv", ["evaluate_ai", "--predictions", str(path)])
     main()
     output = capsys.readouterr().out
     assert '"available": 1' in output

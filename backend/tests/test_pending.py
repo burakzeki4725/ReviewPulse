@@ -3,12 +3,13 @@ from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
-from backend.tests.fixtures_d4 import owner_headers
 
 from backend import database
 from backend.main import app, reviews
 from backend.schemas import Analysis, Review
-from backend.services import pending, review_analyzer as ai
+from backend.services import pending
+from backend.services import review_analyzer as ai
+from backend.tests.fixtures_d4 import owner_headers
 
 BASE = "/api/projects/1/"
 QUEUE = BASE + "analyses/pending"
@@ -126,9 +127,7 @@ def test_retry_after_exhaustion_and_client_cleanup(client, monkeypatch):
     assert mock_client.close.call_count == 4
 
 
-def test_recovery_preserves_board_and_detects_missing_success(
-    client, monkeypatch
-):
+def test_recovery_preserves_board_and_detects_missing_success(client, monkeypatch):
     monkeypatch.setattr(ai, "BATCH_SIZE", 10)  # Only the second half should fail.
     from backend.test_api import mock_analyze_reviews
 
@@ -153,6 +152,7 @@ def test_recovery_preserves_board_and_detects_missing_success(
     assert pending.pending_ids() == list(range(11, 21))
     stored = database.get_saved_analyses()
     from backend.models import AnalysisResult
+
     with database.get_session_local().begin() as db:
         assert db.query(AnalysisResult).filter_by(review_id=1).delete() == 1
     assert client.post(RETRY).status_code == 409
@@ -166,24 +166,45 @@ def test_openapi_and_pending_view_do_not_require_inference(client):
     assert client.get("/docs").status_code == 200
     paths = client.get("/openapi.json").json()["paths"]
     project = "/api/projects/{project_id}"
-    expected = {"/health": {"get"}, "/api/projects": {"get", "post"},
-                project + "/reviews": {"get"}, project + "/tasks": {"get", "post"},
-                project + "/tasks/{task_id}/status": {"patch"},
-                project + "/analyses": {"get"}, project + "/analyze": {"post"},
-                project + "/analyses/pending": {"get"}, project + "/analyses/retry": {"post"}}
-    expected.update({"/api/auth/register": {"post"}, "/api/auth/login": {"post"},
-                     project + "/members": {"get", "post"}})
-    expected.update({
-        "/api/auth/me": {"get"}, "/api/admin/users": {"get"},
-        "/api/admin/users/{user_id}": {"patch"}, "/api/admin/gemini-key": {"get", "put"},
-        project: {"get", "patch", "delete"}, project + "/members/{user_id}": {"delete"},
-        project + "/analysis": {"post"}, project + "/jobs": {"get"},
-        project + "/jobs/{job_id}": {"get"}, project + "/reviews/upload": {"post"},
-        project + "/reviews/import": {"post"}, project + "/analytics": {"get"},
-        project + "/reviews/{review_id}/analysis/category": {"patch"},
-        project + "/tasks/export.csv": {"get"}, project + "/tasks/{task_id}": {"get", "patch", "delete"},
-        project + "/tasks/{task_id}/reviews": {"get"},
-    })
+    expected = {
+        "/health": {"get"},
+        "/api/projects": {"get", "post"},
+        project + "/reviews": {"get"},
+        project + "/tasks": {"get", "post"},
+        project + "/tasks/{task_id}/status": {"patch"},
+        project + "/analyses": {"get"},
+        project + "/analyze": {"post"},
+        project + "/analyses/pending": {"get"},
+        project + "/analyses/retry": {"post"},
+    }
+    expected.update(
+        {
+            "/api/auth/register": {"post"},
+            "/api/auth/login": {"post"},
+            project + "/members": {"get", "post"},
+        }
+    )
+    expected.update(
+        {
+            "/api/auth/me": {"get"},
+            "/api/admin/users": {"get"},
+            "/api/admin/users/{user_id}": {"patch"},
+            "/api/admin/gemini-key": {"get", "put"},
+            project: {"get", "patch", "delete"},
+            project + "/members/{user_id}": {"delete"},
+            project + "/analysis": {"post"},
+            project + "/jobs": {"get"},
+            project + "/jobs/{job_id}": {"get"},
+            project + "/reviews/upload": {"post"},
+            project + "/reviews/import": {"post"},
+            project + "/analytics": {"get"},
+            project + "/reviews/{review_id}/analysis/category": {"patch"},
+            project + "/tasks/export.csv": {"get"},
+            project + "/tasks/{task_id}": {"get", "patch", "delete"},
+            project + "/tasks/{task_id}/reviews": {"get"},
+            project + "/tasks/{task_id}/notes": {"get", "post"},
+        }
+    )
     assert {path: set(methods) for path, methods in paths.items()} == expected
     assert client.get(QUEUE).json() == {
         "status": "idle",

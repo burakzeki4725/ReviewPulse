@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import pytest
 
 from backend.benchmark_ai import MockClient, load_reviews
-from backend.services import profiling, review_analyzer as ai
+from backend.services import profiling
+from backend.services import review_analyzer as ai
 from backend.services.profiling import Profile
 
 
@@ -68,8 +69,11 @@ def test_retry_clock_fallback_validation_and_numeric_usage(monkeypatch):
                 result.text = json.dumps(json.loads(result.text) * 2)
             else:
                 result.usage_metadata = SimpleNamespace(
-                    prompt_token_count=14, candidates_token_count=8, total_token_count=22,
-                    thoughts_token_count="private", other="private",
+                    prompt_token_count=14,
+                    candidates_token_count=8,
+                    total_token_count=22,
+                    thoughts_token_count="private",
+                    other="private",
                 )
             return result
 
@@ -80,7 +84,7 @@ def test_retry_clock_fallback_validation_and_numeric_usage(monkeypatch):
         assert len(ai.analyze_reviews(load_reviews(20)[:10])) == 10
 
     report = profile.report()
-    batch, = report["batches"]
+    (batch,) = report["batches"]
     assert models == [ai.MODEL_NAMES[i] for i in (0, 1, 2, 2)]
     assert waits == [2, 4, 8]
     assert batch["attempt_count"] == 4 and batch["status"] == "success"
@@ -92,9 +96,15 @@ def test_retry_clock_fallback_validation_and_numeric_usage(monkeypatch):
     first, malformed, duplicate, ok = batch["attempts"]
     assert first["http_status"] == 429
     assert [a["error_kind"] for a in (first, malformed, duplicate)] == [
-        "provider", "parsing", "validation"
+        "provider",
+        "parsing",
+        "validation",
     ]
-    assert [a["retry_wait_ms"] for a in (first, malformed, duplicate)] == [2000, 4000, 8000]
+    assert [a["retry_wait_ms"] for a in (first, malformed, duplicate)] == [
+        2000,
+        4000,
+        8000,
+    ]
     assert "parse_ms" in malformed and "validation_ms" not in malformed
     assert "validation_ms" in duplicate
     assert [a["status"] for a in batch["attempts"]] == ["failed"] * 3 + ["success"]
@@ -106,8 +116,17 @@ def test_output_mask_is_excluded_from_validation(monkeypatch):
     clock = iter([0, 1, 1, 2, 4, 7])
     monkeypatch.setattr(profiling, "perf_counter", lambda: next(clock))
     row = load_reviews(20)[0]
-    raw = json.dumps([dict(review_id=row.id, category="Crash/Bug", sentiment="Negative",
-                           score=-0.5, root_cause="Crash reported by @alias")])
+    raw = json.dumps(
+        [
+            dict(
+                review_id=row.id,
+                category="Crash/Bug",
+                sentiment="Negative",
+                score=-0.5,
+                root_cause="Crash reported by @alias",
+            )
+        ]
+    )
     trace = {}
     result = ai.parse_response(raw, [row], trace=trace)
     assert result[0].root_cause == "Crash reported by [NICKNAME]"

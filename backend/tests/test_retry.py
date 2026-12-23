@@ -8,7 +8,6 @@ from google.genai import errors
 from backend.schemas import Review
 from backend.services import review_analyzer as ai
 
-
 REVIEW = Review(id=1, text="Great!", rating=5, date="2026-12-01")
 VALID = dict(
     review_id=1,

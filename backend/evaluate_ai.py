@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 from .schemas import Analysis, Review
-from .services.evidence import NO_ISSUE, INSUFFICIENT
+from .services.evidence import INSUFFICIENT, NO_ISSUE
 from .services.review_analyzer import analyze_reviews, validate_analysis
 
 DATA = Path(__file__).resolve().parents[1] / "data"
@@ -101,9 +101,7 @@ def score(cases, predictions, judgments=None):
         or set(review) != expected
         or set(outputs) != expected
     ):
-        raise ValueError(
-            "Human scoring needs one judgment and output per case"
-        )
+        raise ValueError("Human scoring needs one judgment and output per case")
     for key, row in review.items():
         if (
             type(row["correct"]) is not bool
@@ -150,9 +148,7 @@ def main():
     elif args.predictions:
         records = read_json(args.predictions)
     else:
-        print(
-            "Dataset validated offline. No predictions or accuracy measured."
-        )
+        print("Dataset validated offline. No predictions or accuracy measured.")
         return
     judgments = read_json(args.judgments) if args.judgments else None
     print(json.dumps(score(cases, records, judgments), indent=2))

@@ -1,9 +1,10 @@
 // The only place the frontend talks to the backend. Pages call these functions,
 // never fetch() directly, so endpoint changes stay in this file.
 
-import type { Analysis, AnalysisSummary, Category, Job, Member, PendingState, Project, Review, Status, Task, UploadResult, User } from './types';
+import type { Analysis, AnalyticsReport, Category, GeminiKeyStatus, Job, Member, PendingState, Priority, Project, Review, Status, Task, TaskNote, UploadResult, User } from './types';
 
-const BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8000';
+const API_ORIGIN = process.env.NEXT_PUBLIC_API_URL;
+const BASE = API_ORIGIN === '/' ? '' : API_ORIGIN || 'http://127.0.0.1:8000';
 
 // The local ReviewPulse API seeds project 1. The project bar replaces this with the user's choice.
 export const DEFAULT_PROJECT_ID = 1;
@@ -47,6 +48,12 @@ export async function signUp(email: string, password: string) {
 const PUBLIC = new Set(['/api/auth/login', '/api/auth/register']);
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await send(path, init);
+  // DELETE answers 204 with no body.
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+async function send(path: string, init?: RequestInit): Promise<Response> {
   const token = PUBLIC.has(path) ? null : sessionStorage.getItem(SESSION);
   let res: Response;
   try {
@@ -75,8 +82,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {}
     throw new ApiError(res.status, `API error ${res.status}: ${detail}`);
   }
-  // DELETE answers 204 with no body.
-  return (res.status === 204 ? undefined : await res.json()) as T;
+  return res;
 }
 
 const project = (id: number) => `/api/projects/${id}`;
@@ -87,6 +93,12 @@ export const getProjects = () => request<Project[]>('/api/projects');
 
 export const createProject = (name: string, appId: string) =>
   request<Project>('/api/projects', { method: 'POST', body: JSON.stringify({ name, app_id: appId }) });
+
+export const updateProject = (changes: Partial<Pick<Project, 'name' | 'auto_import'>>, projectId = activeProject) =>
+  request<Project>(project(projectId), { method: 'PATCH', body: JSON.stringify(changes) });
+
+// Removes the project with all its reviews, analyses and tasks.
+export const deleteProject = (projectId = activeProject) => request<void>(project(projectId), { method: 'DELETE' });
 
 // ---- Real endpoints (exist in backend/main.py) ----
 
@@ -108,13 +120,8 @@ export const getAnalyses = (projectId = activeProject) =>
 export const getPending = (projectId = activeProject) =>
   request<PendingState>(`${project(projectId)}/analyses/pending`);
 
-export const analyzeReviews = (projectId = activeProject) =>
-  request<AnalysisSummary>(`${project(projectId)}/analyze`, { method: 'POST' });
-
-export const retryPending = (projectId = activeProject) =>
-  request<AnalysisSummary | { status: 'idle'; pending_review_ids: number[] }>(
-    `${project(projectId)}/analyses/retry`, { method: 'POST' },
-  );
+export const queueAnalysis = (mode: 'full' | 'incremental', projectId = activeProject) =>
+  request<{ job_id: string }>(`${project(projectId)}/analysis?mode=${mode}`, { method: 'POST' });
 
 // ---- Owner actions (Ömer's backend; all three are owner-only, 403 otherwise) ----
 
@@ -156,6 +163,25 @@ export const createTask = (
 export const deleteTask = (taskId: number, projectId = activeProject) =>
   request<void>(`${project(projectId)}/tasks/${taskId}`, { method: 'DELETE' });
 
+export type TaskFilters = { category?: Category; priority?: Priority; assignee_id?: number; search?: string };
+
+// The task list as CSV, using the board's filters.
+export async function exportTasks(filters: TaskFilters, projectId = activeProject): Promise<Blob> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') query.set(key, String(value));
+  const res = await send(`${project(projectId)}/tasks/export.csv?${query}`);
+  // The byte-order mark makes Excel read Turkish characters correctly.
+  return new Blob(['\ufeff', await res.text()], { type: 'text/csv;charset=utf-8' });
+}
+
+// Dates are YYYY-MM-DD; leave either empty for an open range.
+export const getAnalyticsReport = (from = '', to = '', projectId = activeProject) => {
+  const query = new URLSearchParams();
+  if (from) query.set('start_date', from);
+  if (to) query.set('end_date', to);
+  return request<AnalyticsReport>(`${project(projectId)}/analytics?${query}`);
+};
+
 // CSV/JSON upload (10 MB). Rows are saved at once (counts in the reply); analysis then runs as a job.
 export function uploadReviews(file: File, projectId = activeProject) {
   const body = new FormData();
@@ -163,11 +189,58 @@ export function uploadReviews(file: File, projectId = activeProject) {
   return request<UploadResult>(`${project(projectId)}/reviews/upload`, { method: 'POST', body });
 }
 
+// Fetches the latest App Store reviews now instead of waiting for the hourly import. Follow with getJob().
+export const importFromStore = (projectId = activeProject) =>
+  request<{ job_id: string }>(`${project(projectId)}/reviews/import`, { method: 'POST' });
+
 export const getJob = (jobId: string, projectId = activeProject) =>
   request<Job>(`${project(projectId)}/jobs/${jobId}`);
+
+export async function waitForJob(jobId: string, projectId: number) {
+  for (let attempt = 0; attempt < 600; attempt++) {
+    const job = await getJob(jobId, projectId);
+    if (job.status !== 'queued' && job.status !== 'running') return job;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  throw new Error('This job is still running. Return to the project later to see its results.');
+}
 
 // ---- People ----
 
 export const getMe = () => request<User>('/api/auth/me');
 
 export const getMembers = (projectId = activeProject) => request<Member[]>(`${project(projectId)}/members`);
+
+// The teammate must already have an account.
+export const addMember = (email: string, role: Member['role'], projectId = activeProject) =>
+  request<Pick<Member, 'user_id' | 'project_id' | 'role'>>(`${project(projectId)}/members`, {
+    method: 'POST', body: JSON.stringify({ email, role }),
+  });
+
+export const removeMember = (userId: number, projectId = activeProject) =>
+  request<void>(`${project(projectId)}/members/${userId}`, { method: 'DELETE' });
+
+// ---- Administration (403 unless the user is an administrator) ----
+
+export const USERS_PER_PAGE = 100;
+
+export const getUsers = (offset = 0) => request<User[]>(`/api/admin/users?offset=${offset}`);
+
+export const setUserActive = (userId: number, active: boolean) =>
+  request<User>(`/api/admin/users/${userId}`, { method: 'PATCH', body: JSON.stringify({ active }) });
+
+export const getGeminiKeyStatus = () => request<GeminiKeyStatus>('/api/admin/gemini-key');
+
+export const setGeminiKey = (key: string) =>
+  request<void>('/api/admin/gemini-key', { method: 'PUT', body: JSON.stringify({ key }) });
+
+export const getTaskReviews = (taskId: number, projectId = activeProject) =>
+  request<Review[]>(`${project(projectId)}/tasks/${taskId}/reviews`);
+
+export const getTaskNotes = (taskId: number, projectId = activeProject) =>
+  request<TaskNote[]>(`${project(projectId)}/tasks/${taskId}/notes`);
+
+export const addTaskNote = (taskId: number, text: string, projectId = activeProject) =>
+  request<TaskNote>(`${project(projectId)}/tasks/${taskId}/notes`, { method: 'POST', body: JSON.stringify({ text }) });
+
+export const getJobs = (projectId = activeProject) => request<Job[]>(`${project(projectId)}/jobs`);

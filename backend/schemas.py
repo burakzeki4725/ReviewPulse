@@ -1,38 +1,49 @@
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Annotated, Literal
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-Category = Literal['Crash/Bug', 'UX/UI', 'Billing/Subscription', 'Feature Request', 'Other']
-Status = Literal['To Do', 'In Progress', 'Resolved']
-ReviewStatus = Literal['Imported', 'Analysing', 'Pending analysis', 'Analysed']
-SentimentLabel = Literal['Positive', 'Neutral', 'Negative']
-Priority = Literal['Critical', 'Moderate', 'Low']
-MemberRole = Literal['Owner', 'Developer']
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+)
+
+Category = Literal[
+    "Crash/Bug", "UX/UI", "Billing/Subscription", "Feature Request", "Other"
+]
+Status = Literal["To Do", "In Progress", "Resolved"]
+ReviewStatus = Literal["Imported", "Analysing", "Pending analysis", "Analysed"]
+SentimentLabel = Literal["Positive", "Neutral", "Negative"]
+Priority = Literal["Critical", "Moderate", "Low"]
+MemberRole = Literal["Owner", "Developer"]
 
 
 # --- Accounts & Projects (D3 SDD 3.2.1 / D2 SRS US-01..US-03) ---
+
 
 class UserCreate(BaseModel):
     email: str = Field(min_length=5, max_length=255)
     password: str = Field(min_length=8, max_length=72, repr=False)
 
-    @field_validator('email')
+    @field_validator("email")
     @classmethod
     def validate_email(cls, v: str) -> str:
         v = v.strip().lower()
-        if not re.match(r'^[^@\s]+@[^@\s]+\.[^@\s]+$', v):
-            raise ValueError('Invalid email address format')
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", v):
+            raise ValueError("Invalid email address format")
         return v
 
-    @field_validator('password')
+    @field_validator("password")
     @classmethod
     def validate_password_strength(cls, v: str) -> str:
         if len(v.encode()) > 72:
             raise ValueError("Password must fit in 72 UTF-8 bytes")
         # SRS NFR-11: at least 8 chars, at least one letter and one digit
-        if not re.search(r'[A-Za-z]', v) or not re.search(r'\d', v):
-            raise ValueError('Password must contain at least one letter and one digit')
+        if not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v):
+            raise ValueError("Password must contain at least one letter and one digit")
         return v
 
 
@@ -50,7 +61,7 @@ class LoginRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
-    token_type: str = 'bearer'
+    token_type: str = "bearer"
 
 
 class UserOut(BaseModel):
@@ -62,7 +73,9 @@ class UserOut(BaseModel):
     is_admin: bool = False
 
 
-ProjectName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+ProjectName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+]
 
 
 class ProjectCreate(BaseModel):
@@ -87,7 +100,7 @@ class ProjectOut(BaseModel):
 
 class ProjectMemberCreate(BaseModel):
     email: str
-    role: MemberRole = 'Developer'
+    role: MemberRole = "Developer"
 
 
 class ProjectMemberOut(BaseModel):
@@ -100,14 +113,15 @@ class ProjectMemberOut(BaseModel):
 
 # --- Reviews & AI Analysis (D3 SDD 3.2.2 / D2 SRS US-04..US-12) ---
 
+
 class ReviewCreate(BaseModel):
     rating: int = Field(ge=1, le=5)
-    title: str = ''
+    title: str = ""
     text: str = Field(min_length=1)
     date: str
-    app_version: str = ''
-    country: str = ''
-    source: str = 'sample'
+    app_version: str = ""
+    country: str = ""
+    source: str = "sample"
     external_id: str | None = None
 
 
@@ -118,21 +132,19 @@ class Review(BaseModel):
     project_id: int = 1
     cluster_id: int | None = None
     rating: int = Field(ge=1, le=5)
-    title: str = ''
+    title: str = ""
     text: str = Field(min_length=1)
     date: str
-    app_version: str = ''
-    country: str = ''
-    source: str = 'sample'
-    status: ReviewStatus = 'Imported'
+    app_version: str = ""
+    country: str = ""
+    source: str = "sample"
+    status: ReviewStatus = "Imported"
     # Import-only metadata for redaction. Never serialize it to clients.
     reviewer_nickname: str | None = Field(
         default=None,
         exclude=True,
         repr=False,
-        validation_alias=AliasChoices(
-            "reviewer_nickname", "nickname", "userName"
-        ),
+        validation_alias=AliasChoices("reviewer_nickname", "nickname", "userName"),
     )
 
 
@@ -154,6 +166,7 @@ class AnalysisCategoryUpdate(BaseModel):
 
 # --- Clusters & Kanban Tasks (D3 SDD 3.2.3 / D2 SRS US-13..US-19) ---
 
+
 class ClusterOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -166,8 +179,8 @@ class ClusterOut(BaseModel):
 def _valid_due_date(value):
     if value is None:
         return None
-    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
-        raise ValueError('Use a due date in YYYY-MM-DD format')
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("Use a due date in YYYY-MM-DD format")
     return date.fromisoformat(value).isoformat()
 
 
@@ -177,19 +190,22 @@ class TaskCreate(BaseModel):
     @field_validator("review_ids", mode="before")
     @classmethod
     def validate_links(cls, ids):
-        if (not isinstance(ids, list) or any(type(i) is not int or i <= 0 for i in ids)
-                or len(set(ids)) != len(ids)):
+        if (
+            not isinstance(ids, list)
+            or any(type(i) is not int or i <= 0 for i in ids)
+            or len(set(ids)) != len(ids)
+        ):
             raise ValueError("Distinct positive review IDs required")
         return ids
 
     title: str = Field(min_length=1, max_length=200)
-    description: str = ''
-    category: Category = 'Other'
-    priority: Priority = 'Moderate'
-    status: Status = 'To Do'
+    description: str = ""
+    category: Category = "Other"
+    priority: Priority = "Moderate"
+    status: Status = "To Do"
     assignee_id: int | None = None
     due_date: str | None = None
-    _validate_due_date = field_validator('due_date')(_valid_due_date)
+    _validate_due_date = field_validator("due_date")(_valid_due_date)
 
 
 class TaskUpdate(BaseModel):
@@ -200,7 +216,7 @@ class TaskUpdate(BaseModel):
     status: Status | None = None
     assignee_id: int | None = None
     due_date: str | None = None
-    _validate_due_date = field_validator('due_date')(_valid_due_date)
+    _validate_due_date = field_validator("due_date")(_valid_due_date)
 
 
 class Task(BaseModel):
@@ -209,11 +225,17 @@ class Task(BaseModel):
     id: int
     project_id: int = 1
     cluster_id: int | None = None
-    title: str = Field(validation_alias=AliasChoices('display_title', 'title'))
-    description: str = Field(default='', validation_alias=AliasChoices('display_description', 'description'))
-    category: Category = Field(validation_alias=AliasChoices('display_category', 'category'))
-    priority: Priority = Field(validation_alias=AliasChoices('display_priority', 'priority'))
-    status: Status = 'To Do'
+    title: str = Field(validation_alias=AliasChoices("display_title", "title"))
+    description: str = Field(
+        default="", validation_alias=AliasChoices("display_description", "description")
+    )
+    category: Category = Field(
+        validation_alias=AliasChoices("display_category", "category")
+    )
+    priority: Priority = Field(
+        validation_alias=AliasChoices("display_priority", "priority")
+    )
+    status: Status = "To Do"
     review_ids: list[int] = Field(default_factory=list)
     assignee_id: int | None = None
     due_date: str | None = None
@@ -250,8 +272,8 @@ class JobOut(BaseModel):
 
     id: str
     project_id: int
-    kind: Literal['sync', 'feed', 'hourly']
-    status: Literal['queued', 'running', 'success', 'pending', 'failed']
+    kind: Literal["sync", "full", "feed", "hourly"]
+    status: Literal["queued", "running", "success", "pending", "failed"]
     created_at: str
     started_at: str | None
     finished_at: str | None
@@ -271,3 +293,28 @@ class UploadAccepted(JobAccepted):
     imported: int
     updated: int
     skipped: int
+
+
+class TaskNoteCreate(BaseModel):
+    text: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+    ]
+
+    @field_validator("text")
+    @classmethod
+    def valid_text(cls, value):
+        if "\x00" in value:
+            raise ValueError("A note cannot contain null characters")
+        return value
+
+
+class TaskNoteOut(BaseModel):
+    id: int
+    author_email: str | None
+    text: str
+    created_at: datetime
+
+    @field_validator("created_at")
+    @classmethod
+    def normalize_timestamp(cls, value):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)

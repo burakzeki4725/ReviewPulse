@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 from time import perf_counter
 from typing import Callable
 
-
 DEFAULT_COMPACT = True
 _active = ContextVar("ai_profile", default=None)
 
@@ -36,8 +35,14 @@ def stage(name):
 def record_usage(attempt, response):
     """Whitelist SDK counts. Absent metadata is unknown, not zero."""
     usage = getattr(response, "usage_metadata", None)
-    for key in ("prompt_token_count", "candidates_token_count", "thoughts_token_count",
-                "cached_content_token_count", "tool_use_prompt_token_count", "total_token_count"):
+    for key in (
+        "prompt_token_count",
+        "candidates_token_count",
+        "thoughts_token_count",
+        "cached_content_token_count",
+        "tool_use_prompt_token_count",
+        "total_token_count",
+    ):
         count = usage.get(key) if isinstance(usage, dict) else getattr(usage, key, None)
         if type(count) is int and count >= 0:
             attempt[key] = count
@@ -56,9 +61,12 @@ class Profile:
     def __post_init__(self):
         if self.model is not None:
             from .review_analyzer import MODEL_NAMES
+
             if self.model not in MODEL_NAMES:
                 raise ValueError("Unknown benchmark model")
-        if any(type(n) is not int or n < 1 for n in (self.batch_size, self.concurrency)):
+        if any(
+            type(n) is not int or n < 1 for n in (self.batch_size, self.concurrency)
+        ):
             raise ValueError("Batch size and concurrency must be positive integers")
 
     @contextmanager
@@ -85,25 +93,39 @@ class Profile:
         batches = []
         for row in self.batches:
             attempts = row["attempts"]
-            tokens = [a["total_token_count"] for a in attempts if "total_token_count" in a]
-            batches.append({
-                **row,
-                "models": ", ".join(dict.fromkeys(a["model"] for a in attempts)),
-                "attempt_count": len(attempts),
-                "tokens_reported": sum(tokens) if tokens else None,
-                "attempts_with_token_totals": len(tokens),
-                "request_ms": sum(a["request_ms"] for a in attempts),
-                "retry_wait_ms": sum(a.get("retry_wait_ms", 0) for a in attempts),
-                # Subset of attempt time. Never add this to request or wall time.
-                "fallback_ms": sum(a["elapsed_ms"] for a in attempts if a["fallback"]),
-                "parse_ms": sum(a.get("parse_ms", 0) for a in attempts),
-                "validation_ms": sum(a.get("validation_ms", 0) for a in attempts),
-                "pii_masking_ms": row.get("input_mask_ms", 0) + sum(
-                    a.get("output_mask_ms", 0) for a in attempts
-                ),
-            })
-        fields = ("batch_wall_ms", "client_setup_ms", "prompt_ms", "pii_masking_ms",
-                  "request_ms", "parse_ms", "validation_ms", "retry_wait_ms", "fallback_ms")
+            tokens = [
+                a["total_token_count"] for a in attempts if "total_token_count" in a
+            ]
+            batches.append(
+                {
+                    **row,
+                    "models": ", ".join(dict.fromkeys(a["model"] for a in attempts)),
+                    "attempt_count": len(attempts),
+                    "tokens_reported": sum(tokens) if tokens else None,
+                    "attempts_with_token_totals": len(tokens),
+                    "request_ms": sum(a["request_ms"] for a in attempts),
+                    "retry_wait_ms": sum(a.get("retry_wait_ms", 0) for a in attempts),
+                    # Subset of attempt time. Never add this to request or wall time.
+                    "fallback_ms": sum(
+                        a["elapsed_ms"] for a in attempts if a["fallback"]
+                    ),
+                    "parse_ms": sum(a.get("parse_ms", 0) for a in attempts),
+                    "validation_ms": sum(a.get("validation_ms", 0) for a in attempts),
+                    "pii_masking_ms": row.get("input_mask_ms", 0)
+                    + sum(a.get("output_mask_ms", 0) for a in attempts),
+                }
+            )
+        fields = (
+            "batch_wall_ms",
+            "client_setup_ms",
+            "prompt_ms",
+            "pii_masking_ms",
+            "request_ms",
+            "parse_ms",
+            "validation_ms",
+            "retry_wait_ms",
+            "fallback_ms",
+        )
         return {
             "provider": "mock" if self.mock_factory is not None else "gemini",
             "batch_size": self.batch_size,

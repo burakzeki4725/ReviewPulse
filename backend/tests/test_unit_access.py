@@ -1,4 +1,5 @@
 """No network, database session or browser. Check policy, schema and relationship logic."""
+
 from unittest.mock import Mock
 
 import jwt
@@ -35,8 +36,18 @@ def test_session_duration_and_identity():
 @pytest.mark.parametrize("uid,seconds", [("0", 60), ("7", 86401), ("x", 60)])
 def test_signed_but_invalid_claims(uid, seconds):
     now = int(auth.time.time())
-    token = jwt.encode(dict(sub=uid, exp=now + seconds, iat=now, iss=auth.ISSUER,
-                            aud=auth.AUDIENCE, jti="test"), auth._KEY, algorithm="HS256")
+    token = jwt.encode(
+        dict(
+            sub=uid,
+            exp=now + seconds,
+            iat=now,
+            iss=auth.ISSUER,
+            aud=auth.AUDIENCE,
+            jti="test",
+        ),
+        auth._KEY,
+        algorithm="HS256",
+    )
     with pytest.raises(HTTPException) as error:
         auth.token_subject(token)
     assert error.value.status_code == 401
@@ -64,7 +75,9 @@ def test_login_unknown_or_missing_credentials():
     db = Mock()
     db.query.return_value.filter_by.return_value.first.return_value = None
     with pytest.raises(HTTPException) as error:
-        auth.login(LoginRequest(email="missing@example.org", password=""), Response(), db)
+        auth.login(
+            LoginRequest(email="missing@example.org", password=""), Response(), db
+        )
     assert error.value.status_code == 401
     db.commit.assert_not_called()
     with pytest.raises(HTTPException) as error:
@@ -96,12 +109,16 @@ def test_source_ids_are_strict(ids):
 
 
 def test_relational_evidence_preserves_order_and_scope():
-    cluster = Cluster(project_id=7, reviews=[Review(id=4, project_id=7), Review(id=8, project_id=9)])
+    cluster = Cluster(
+        project_id=7, reviews=[Review(id=4, project_id=7), Review(id=8, project_id=9)]
+    )
     task = Task(project_id=7)
     assert task.review_ids == []
     task.cluster = cluster
     assert task.review_ids == [4]
-    cluster.sources = [ClusterSource(review_id=i, position=j) for j, i in enumerate((4, 1))]
+    cluster.sources = [
+        ClusterSource(review_id=i, position=j) for j, i in enumerate((4, 1))
+    ]
     assert task.review_ids == [4, 1]
     task.project_id = 9
     assert task.review_ids == []
@@ -121,7 +138,9 @@ def test_partial_analysis_is_project_scoped(monkeypatch):
     store = Mock()
     store.get_pending_rows.return_value = []
     monkeypatch.setattr(pending, "database", store)
-    monkeypatch.setattr(pending, "run_pipeline", Mock(side_effect=pending.IncompleteAnalysis([], [21])))
+    monkeypatch.setattr(
+        pending, "run_pipeline", Mock(side_effect=pending.IncompleteAnalysis([], [21]))
+    )
     with pytest.raises(pending.IncompleteAnalysis):
         pending.run_project_analysis([], project_id=7)
     store.record_incomplete.assert_called_once_with([], [21], pending._snapshot([]), 7)
@@ -132,7 +151,10 @@ def test_reject_other_projects_sources_before_insert():
     session = Mock()
     session.scalars.return_value.all.return_value = []
     from backend.schemas import Task as Payload
-    task = Payload(id=0, title="Fixture", category="UX/UI", priority="Low", review_ids=[1, 2, 3])
+
+    task = Payload(
+        id=0, title="Fixture", category="UX/UI", priority="Low", review_ids=[1, 2, 3]
+    )
     with pytest.raises(database.ClusterConflict, match="out-of-project"):
         database._upsert_tasks(session, 9, [task])
     session.flush.assert_not_called()

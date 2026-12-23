@@ -1,23 +1,15 @@
 import json
 import time
-import httpx
-
-from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
-from dotenv import load_dotenv
+import httpx
 from google import genai
 from google.genai import errors, types
 
-from ..schemas import Review, Analysis
+from ..schemas import Analysis, Review
+from .evidence import INSUFFICIENT, NO_ISSUE, canonical_cause
 from .privacy import redact_personal_info
 from .profiling import DEFAULT_COMPACT, current, record_usage, stage, timer
-from .evidence import NO_ISSUE, INSUFFICIENT, canonical_cause
-
-
-# Load environment variables
-load_dotenv(Path(__file__).resolve().parents[2] / ".env")
-
 
 # AI configuration
 MODEL_NAMES = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.6-flash"]
@@ -57,12 +49,8 @@ def _masked_reviews(reviews):
     return [
         {
             "review_id": review.id,
-            "title": redact_personal_info(
-                review.title, review.reviewer_nickname
-            ),
-            "text": redact_personal_info(
-                review.text, review.reviewer_nickname
-            ),
+            "title": redact_personal_info(review.title, review.reviewer_nickname),
+            "text": redact_personal_info(review.text, review.reviewer_nickname),
             "rating": review.rating,
         }
         for review in reviews
@@ -70,8 +58,11 @@ def _masked_reviews(reviews):
 
 
 def _prompt(review_data, *, compact=False):
-    payload = (json.dumps(review_data, ensure_ascii=False, separators=(",", ":"))
-               if compact else json.dumps(review_data))
+    payload = (
+        json.dumps(review_data, ensure_ascii=False, separators=(",", ":"))
+        if compact
+        else json.dumps(review_data)
+    )
     prompt = f"""
     Analyze the following mobile app reviews.
 
@@ -204,9 +195,13 @@ def analyze_batch(client, reviews: list[Review], *, trace=None) -> list[Analysis
     with timer(trace, "input_mask_ms"):
         review_data = _masked_reviews(reviews)
     with timer(trace, "prompt_ms"):
-        compact = DEFAULT_COMPACT if trace is None else trace.get("compact", DEFAULT_COMPACT)
+        compact = (
+            DEFAULT_COMPACT if trace is None else trace.get("compact", DEFAULT_COMPACT)
+        )
         prompt = _prompt(review_data, compact=compact)
-    models = [trace["pinned_model"]] if trace and "pinned_model" in trace else MODEL_NAMES
+    models = (
+        [trace["pinned_model"]] if trace and "pinned_model" in trace else MODEL_NAMES
+    )
 
     model_index = 0
     for attempt in range(MAX_RETRIES + 1):
@@ -296,8 +291,9 @@ def _validate_rows(data, reviews, trace):
             masked = redact_personal_info(item["root_cause"], reviewers[review_id])
         cause = canonical_cause(masked)
         # The provider cannot set database IDs or claim a manual correction.
-        analysis = Analysis.model_validate({**item, "root_cause": cause,
-                                            "user_edited": False, "id": None})
+        analysis = Analysis.model_validate(
+            {**item, "root_cause": cause, "user_edited": False, "id": None}
+        )
         validate_analysis(analysis)
         if analysis.review_id in by_id:
             raise ValueError("Duplicate review analysis")
@@ -310,14 +306,21 @@ def _validate_rows(data, reviews, trace):
 
 # Process an individual batch
 def process_batch(
-    api_key: str, batch_number: int, batch: list[Review], *, trace=None, mock_factory=None
+    api_key: str,
+    batch_number: int,
+    batch: list[Review],
+    *,
+    trace=None,
+    mock_factory=None,
 ) -> list[Analysis]:
     if trace is None:
         print(f"Starting batch {batch_number}: {len(batch)} reviews")
         start = time.perf_counter()
     with timer(trace, "batch_wall_ms"):
         with timer(trace, "client_setup_ms"):
-            client = mock_factory() if mock_factory is not None else _gemini_client(api_key)
+            client = (
+                mock_factory() if mock_factory is not None else _gemini_client(api_key)
+            )
         try:
             results = analyze_batch(client, batch, trace=trace)
         finally:
@@ -365,8 +368,10 @@ def analyze_reviews(reviews: list[Review]) -> list[Analysis]:
 
     with stage("batch_preparation_ms"):
         size = profile.batch_size if profile else BATCH_SIZE
-        batches = [reviews[i:i + size] for i in range(0, len(reviews), size)]
-        worker_count = min(profile.concurrency if profile else MAX_WORKERS, len(batches))
+        batches = [reviews[i : i + size] for i in range(0, len(reviews), size)]
+        worker_count = min(
+            profile.concurrency if profile else MAX_WORKERS, len(batches)
+        )
 
     if profile is None:
         print(f"Total reviews: {len(reviews)}")
@@ -381,8 +386,12 @@ def analyze_reviews(reviews: list[Review]) -> list[Analysis]:
         for number, batch in enumerate(batches, start=1):
             options = {}
             if profile:
-                options = dict(trace=profile.new_batch(number, len(batch)), mock_factory=mock)
-            futures.append(executor.submit(process_batch, api_key, number, batch, **options))
+                options = dict(
+                    trace=profile.new_batch(number, len(batch)), mock_factory=mock
+                )
+            futures.append(
+                executor.submit(process_batch, api_key, number, batch, **options)
+            )
 
         # Preserve original batch order
         for batch, future in zip(batches, futures):

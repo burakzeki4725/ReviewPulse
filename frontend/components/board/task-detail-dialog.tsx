@@ -3,7 +3,7 @@
 // edit it (PATCH /api/projects/{id}/tasks/{task_id}) or delete it (DELETE on the same path).
 // Assignees come from the project's member list.
 
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Calendar, Pencil, Star, Trash2, UserRound } from 'lucide-react';
 import { AssigneeSelect, messageOf, TaskTextFields, type TaskText } from '@/components/board/task-fields';
 import { Badge } from '@/components/ui/badge';
@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { ErrorState, LoadingState } from '@/components/states';
-import { deleteTask, getReviewResults, updateTask } from '@/lib/api';
+import { addTaskNote, deleteTask, getAnalyses, getTaskNotes, getTaskReviews, updateTask } from '@/lib/api';
 import { useProject } from '@/components/project-bar';
 import type { Analysis, Review, Sentiment, Task } from '@/lib/types';
 import { useData } from '@/lib/use-data';
@@ -129,7 +129,8 @@ function TaskDetail({ task, onSaved, onDeleted }: { task: Task } & Pick<Props, '
 
       <Separator />
 
-      <SourceReviews ids={task.review_ids} />
+      <SourceReviews taskId={task.id} ids={task.review_ids} />
+      <TaskNotes taskId={task.id} />
 
       <DialogFooter className="items-center gap-3 sm:justify-between">
         <p role="status" className={cn('text-xs', message && !message.ok ? 'text-destructive' : 'text-muted-foreground')}>
@@ -158,12 +159,11 @@ function TaskDetail({ task, onSaved, onDeleted }: { task: Task } & Pick<Props, '
   );
 }
 
-function SourceReviews({ ids }: { ids: number[] }) {
+function SourceReviews({ taskId, ids }: { taskId: number; ids: number[] }) {
   const { data, error, loading, reload } = useData(async () => {
-    // getReviewResults drops saved analyses for reviews still pending a retry, so nothing stale shows.
-    const { reviews, analyses } = await getReviewResults();
-    const wanted = new Set(ids);
-    return { reviews: reviews.filter((r) => wanted.has(r.id)), analyses };
+    if (!ids.length) return { reviews: [], analyses: new Map<number, Analysis>() };
+    const [reviews, saved] = await Promise.all([getTaskReviews(taskId), getAnalyses()]);
+    return { reviews, analyses: new Map(saved.map((analysis) => [analysis.review_id, analysis])) };
   });
 
   return (
@@ -206,5 +206,49 @@ function ReviewItem({ review, analysis }: { review: Review; analysis?: Analysis 
         </p>
       )}
     </article>
+  );
+}
+
+function TaskNotes({ taskId }: { taskId: number }) {
+  const { data, error, loading, reload } = useData(() => getTaskNotes(taskId));
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setProblem(null);
+    try {
+      await addTaskNote(taskId, note);
+      setNote('');
+      reload();
+    } catch (error) {
+      setProblem(messageOf(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="space-y-2" aria-label="Task notes">
+      <h3 className="font-semibold">Task notes</h3>
+      {loading && !data && <LoadingState rows={1} />}
+      {error && <ErrorState message={error} onRetry={reload} />}
+      {data?.map((item) => (
+        <article key={item.id} className="rounded-md border p-2 text-sm">
+          <p className="text-xs text-muted-foreground">{item.author_email ?? 'Former member'} · {dayOf(item.created_at)}</p>
+          <p className="break-words whitespace-pre-wrap">{item.text}</p>
+        </article>
+      ))}
+      <form onSubmit={save} className="flex items-end gap-2">
+        <div className="flex-1">
+          <Label htmlFor="task-note">Add a note</Label>
+          <Input id="task-note" value={note} onChange={(event) => setNote(event.target.value)} maxLength={2000} required />
+        </div>
+        <Button type="submit" size="sm" disabled={!note.trim() || busy}>Post note</Button>
+      </form>
+      {problem && <ErrorState message={problem} />}
+    </section>
   );
 }

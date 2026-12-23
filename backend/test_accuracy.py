@@ -1,6 +1,4 @@
-
 from .database import get_saved_analyses
-
 
 TARGET_ACCURACY = 85.0
 
@@ -12,50 +10,38 @@ EXPECTED_GROUPS = [
         "Crash/Bug",
         "Negative",
         ["settings"],
-        ["crash", "initialization", "error"]
+        ["crash", "initialization", "error"],
     ),
     (
         range(6, 10),
         "Billing/Subscription",
         "Negative",
         ["duplicate", "twice", "double"],
-        ["payment", "billing", "charge"]
+        ["payment", "billing", "charge"],
     ),
     (
         range(10, 14),
         "UX/UI",
         "Negative",
         ["navigation", "menu"],
-        ["confusing", "unintuitive", "difficult"]
+        ["confusing", "unintuitive", "difficult"],
     ),
     (
         range(14, 17),
         "Feature Request",
         "Positive",
         ["dark mode", "night mode", "dark theme"],
-        ["request", "feature", "option"]
+        ["request", "feature", "option"],
     ),
-    (
-        range(17, 19),
-        "Other",
-        "Positive",
-        ["no issue reported"],
-        ["no issue reported"]
-    ),
+    (range(17, 19), "Other", "Positive", ["no issue reported"], ["no issue reported"]),
     (
         [19],
         "Crash/Bug",
         "Negative",
         ["login", "authentication"],
-        ["error", "failure", "problem"]
+        ["error", "failure", "problem"],
     ),
-    (
-        [20],
-        "Crash/Bug",
-        "Negative",
-        ["notification"],
-        ["failure", "delivery", "issue"]
-    )
+    ([20], "Crash/Bug", "Negative", ["notification"], ["failure", "delivery", "issue"]),
 ]
 
 
@@ -64,16 +50,14 @@ def build_expected_results():
     expected = {}
 
     for group in EXPECTED_GROUPS:
-
         ids, category, sentiment, keywords1, keywords2 = group
 
         for review_id in ids:
-
             expected[review_id] = {
                 "category": category,
                 "sentiment": sentiment,
                 "keywords1": keywords1,
-                "keywords2": keywords2
+                "keywords2": keywords2,
             }
 
     return expected
@@ -83,15 +67,9 @@ def check_root_cause(root_cause, expected):
 
     text = root_cause.lower()
 
-    first_match = any(
-        keyword in text
-        for keyword in expected["keywords1"]
-    )
+    first_match = any(keyword in text for keyword in expected["keywords1"])
 
-    second_match = any(
-        keyword in text
-        for keyword in expected["keywords2"]
-    )
+    second_match = any(keyword in text for keyword in expected["keywords2"])
 
     return first_match and second_match
 
@@ -121,10 +99,7 @@ def run_accuracy_test():
 
     analyses = get_saved_analyses()
 
-    analysis_map = {
-        analysis.review_id: analysis
-        for analysis in analyses
-    }
+    analysis_map = {analysis.review_id: analysis for analysis in analyses}
 
     total = len(expected_results)
 
@@ -135,28 +110,19 @@ def run_accuracy_test():
     complete_count = 0
 
     for review_id, expected in expected_results.items():
-
         analysis = analysis_map.get(review_id)
 
         if analysis is None:
-
             print(f"Review {review_id}: MISSING")
             continue
 
         complete_count += 1
 
-        category_ok = (
-            analysis.category == expected["category"]
-        )
+        category_ok = analysis.category == expected["category"]
 
-        sentiment_ok = (
-            analysis.sentiment == expected["sentiment"]
-        )
+        sentiment_ok = analysis.sentiment == expected["sentiment"]
 
-        root_cause_ok = check_root_cause(
-            analysis.root_cause,
-            expected
-        )
+        root_cause_ok = check_root_cause(analysis.root_cause, expected)
 
         score_ok = check_score(analysis)
 
@@ -165,20 +131,11 @@ def run_accuracy_test():
         root_cause_correct += int(root_cause_ok)
         score_correct += int(score_ok)
 
-        passed = all([
-            category_ok,
-            sentiment_ok,
-            root_cause_ok,
-            score_ok
-        ])
+        passed = all([category_ok, sentiment_ok, root_cause_ok, score_ok])
 
-        print(
-            f"Review {review_id}: "
-            f"{'PASS' if passed else 'FAIL'}"
-        )
+        print(f"Review {review_id}: {'PASS' if passed else 'FAIL'}")
 
         if not passed:
-
             print(f"  Category: {category_ok}")
             print(f"  Sentiment: {sentiment_ok}")
             print(f"  Root cause: {root_cause_ok}")
@@ -206,15 +163,9 @@ def run_accuracy_test():
     print(f"Target: {TARGET_ACCURACY:.2f}%")
     print(f"Actual keyword match: {root_cause_accuracy:.2f}%")
 
-    passed = (
-        root_cause_accuracy >= TARGET_ACCURACY
-        and complete_count == total
-    )
+    passed = root_cause_accuracy >= TARGET_ACCURACY and complete_count == total
 
-    print(
-        "Keyword-based target:",
-        "PASS" if passed else "FAIL"
-    )
+    print("Keyword-based target:", "PASS" if passed else "FAIL")
 
     print("\n=== ACCURACY TEST COMPLETED ===")
 
@@ -222,7 +173,4 @@ def run_accuracy_test():
 
 
 if __name__ == "__main__":
-
-    raise SystemExit(
-        0 if run_accuracy_test() else 1
-    )
+    raise SystemExit(0 if run_accuracy_test() else 1)
