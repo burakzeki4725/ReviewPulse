@@ -21,6 +21,11 @@ const VERSIONS_SHOWN = 8;
 async function loadAnalytics(from: string, to: string) {
   const [results, tasks, report] = await Promise.all([getReviewResults(), getTasks(), getAnalyticsReport(from, to)]);
   const reviews = results.reviews.filter((r) => (!from || dayOf(r.date) >= from) && (!to || dayOf(r.date) <= to));
+  // With a date range, a task counts when at least one of its source reviews falls inside it.
+  const inRange = new Set(reviews.map((r) => r.id));
+  const critical = tasks.filter(
+    (t) => t.priority === 'Critical' && t.status !== 'Resolved' && ((!from && !to) || t.review_ids.some((id) => inRange.has(id))),
+  );
   const current = reviews.flatMap((r) => results.analyses.get(r.id) ?? []);
   const pending = reviews.filter((r) => results.pending.has(r.id)).length;
   const avg = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
@@ -38,7 +43,7 @@ async function loadAnalytics(from: string, to: string) {
       { label: 'Reviews', value: reviews.length },
       { label: 'Average rating', value: reviews.length ? avg.toFixed(1) : '–' },
       { label: 'Negative', value: current.length ? `${Math.round((negative / current.length) * 100)}%` : '–' },
-      { label: 'Open critical tasks', value: tasks.filter((t) => t.priority === 'Critical' && t.status !== 'Resolved').length },
+      { label: 'Open critical tasks', value: critical.length },
     ],
     reviewCount: reviews.length,
     count: current.length,

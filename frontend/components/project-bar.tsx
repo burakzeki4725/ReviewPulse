@@ -5,7 +5,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { FolderPlus } from 'lucide-react';
-import { createProject, getMe, getMembers, getProjects, setActiveProject } from '@/lib/api';
+import { createProject, getActiveProject, getMe, getMembers, getProjects, setActiveProject } from '@/lib/api';
 import type { Member, Project } from '@/lib/types';
 import Hint from '@/components/hint';
 import { Button } from '@/components/ui/button';
@@ -45,7 +45,8 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [meId, setMeId] = useState<number | null>(null);
-  const [members, setMembers] = useState<Member[]>([]);
+  // Kept with their project, so a late answer never shows another project's members or role.
+  const [loaded, setLoaded] = useState<{ projectId: number; members: Member[] } | null>(null);
 
   useEffect(() => {
     getMe().then((u) => setMeId(u.id)).catch(() => setMeId(null));
@@ -55,8 +56,9 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (activeId === null) return;
     let current = true;
-    setMembers([]);
-    getMembers(activeId).then((m) => current && setMembers(m)).catch(() => current && setMembers([]));
+    getMembers(activeId)
+      .catch((): Member[] => [])
+      .then((members) => { if (current) setLoaded({ projectId: activeId, members }); });
     return () => { current = false; };
   }, [activeId]);
 
@@ -112,6 +114,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   }
 
   const active = projects.find((p) => p.id === activeId) ?? projects[0];
+  const members = loaded?.projectId === active.id ? loaded.members : [];
   return (
     <ProjectContext.Provider
       value={{
@@ -122,7 +125,11 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         members,
         isOwner: members.some((m) => m.user_id === meId && m.role === 'Owner'),
         meId,
-        reloadMembers: async () => setMembers(await getMembers(active.id)),
+        reloadMembers: async () => {
+          const members = await getMembers(active.id);
+          // The user may have switched projects while this was loading.
+          if (getActiveProject() === active.id) setLoaded({ projectId: active.id, members });
+        },
         projectChanged: (p) => setProjects((old) => (old ?? []).map((o) => (o.id === p.id ? p : o))),
         projectRemoved,
       }}
