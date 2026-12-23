@@ -7,11 +7,13 @@ import { createContext, useCallback, useContext, useEffect, useState, type FormE
 import { FolderPlus } from 'lucide-react';
 import { createProject, getMe, getMembers, getProjects, setActiveProject } from '@/lib/api';
 import type { Member, Project } from '@/lib/types';
+import Hint from '@/components/hint';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { EmptyState, ErrorState, LoadingState } from '@/components/states';
+import ProjectSettings from '@/components/project-settings';
 
 const STORED = 'reviewpulse.project';
 
@@ -24,6 +26,10 @@ type Ctx = {
   members: Member[];
   /** Upload, category correction and task edits are owner-only on the backend. */
   isOwner: boolean;
+  meId: number | null;
+  reloadMembers: () => Promise<void>;
+  projectChanged: (project: Project) => void;
+  projectRemoved: (id: number) => void;
 };
 const ProjectContext = createContext<Ctx | null>(null);
 
@@ -82,6 +88,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     setCreating(false);
   };
 
+  // After a delete: open another project, or show the empty state when none is left.
+  const projectRemoved = (id: number) => {
+    const rest = (projects ?? []).filter((p) => p.id !== id);
+    if (rest.length > 0) select(rest[0].id);
+    setProjects(rest);
+  };
+
   const dialog = <CreateProjectDialog open={creating} onOpenChange={setCreating} onCreated={created} />;
 
   if (error) return <div className="p-6 md:p-8"><ErrorState message={error} onRetry={load} /></div>;
@@ -108,6 +121,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
         openCreate: () => setCreating(true),
         members,
         isOwner: members.some((m) => m.user_id === meId && m.role === 'Owner'),
+        meId,
+        reloadMembers: async () => setMembers(await getMembers(active.id)),
+        projectChanged: (p) => setProjects((old) => (old ?? []).map((o) => (o.id === p.id ? p : o))),
+        projectRemoved,
       }}
     >
       {children}
@@ -116,7 +133,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Top bar: project picker + "New project". */
+/** Top bar: project picker, settings and "New project". */
 export function ProjectBar() {
   const { projects, active, select, openCreate } = useProject();
   return (
@@ -133,9 +150,14 @@ export function ProjectBar() {
         ))}
       </select>
       <span className="text-muted-foreground">App ID · {active.app_id}</span>
-      <Button variant="outline" size="sm" className="ml-auto" onClick={openCreate}>
-        <FolderPlus /> New project
-      </Button>
+      <div className="ml-auto flex flex-wrap gap-2">
+        <ProjectSettings />
+        <Hint align="end" text="Starts a project for another App Store app">
+          <Button variant="outline" size="sm" onClick={openCreate}>
+            <FolderPlus /> New project
+          </Button>
+        </Hint>
+      </div>
     </div>
   );
 }
@@ -172,7 +194,7 @@ function CreateProjectDialog({
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>New project</DialogTitle>
-            <DialogDescription>You become the project owner and can invite teammates later.</DialogDescription>
+            <DialogDescription>You become the project owner and can add teammates in Project settings.</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
             <Label htmlFor="project-name">Project name</Label>
@@ -181,7 +203,7 @@ function CreateProjectDialog({
           <div className="space-y-2">
             <Label htmlFor="project-app-id">App Store app ID</Label>
             <Input id="project-app-id" name="app_id" required maxLength={64} inputMode="numeric" placeholder="e.g. 310633997" />
-            <p className="text-xs text-muted-foreground">The number in the app's App Store link (…/id<b>310633997</b>).</p>
+            <p className="text-xs text-muted-foreground">The number in the app&apos;s App Store link (…/id<b>310633997</b>).</p>
           </div>
           {error && <p className="text-sm text-destructive" role="status">{error}</p>}
           <DialogFooter>

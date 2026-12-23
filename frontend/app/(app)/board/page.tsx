@@ -9,6 +9,7 @@ import NewTaskDialog from '@/components/board/new-task-dialog';
 import { analyzeReviews, getPending, getTasks, retryPending } from '@/lib/api';
 import type { AnalysisSummary } from '@/lib/types';
 import { refreshAnalysisViews, useData } from '@/lib/use-data';
+import Hint from '@/components/hint';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '@/components/states';
 
@@ -50,14 +51,18 @@ export default function BoardPage() {
       <PageHeader title="Board" description="Tasks generated from user reviews. Drag a card to change its status." />
       <section aria-label="Review analysis" className="mb-6 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
-          <Button disabled={disabled} onClick={() => analyze('full')}>
-            {running === 'full' ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
-            {running === 'full' ? 'Analyzing…' : 'Analyze Reviews'}
-          </Button>
-          <Button variant="outline" disabled={disabled || !data?.pending} onClick={() => analyze('retry')}>
-            {running === 'retry' ? <LoaderCircle className="animate-spin" /> : <RotateCw />}
-            {running === 'retry' ? 'Retrying…' : 'Retry Pending Reviews'}
-          </Button>
+          <Hint text="Sends every review to Gemini and creates or updates tasks">
+            <Button disabled={disabled} onClick={() => analyze('full')}>
+              {running === 'full' ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
+              {running === 'full' ? 'Analyzing…' : 'Analyze Reviews'}
+            </Button>
+          </Hint>
+          <Hint text="Analyzes only the reviews that are still waiting">
+            <Button variant="outline" disabled={disabled || !data?.pending} onClick={() => analyze('retry')}>
+              {running === 'retry' ? <LoaderCircle className="animate-spin" /> : <RotateCw />}
+              {running === 'retry' ? 'Retrying…' : 'Retry Pending Reviews'}
+            </Button>
+          </Hint>
           <NewTaskDialog
             disabled={disabled}
             onCreated={(task) => setData((old) => old && { ...old, tasks: [...old.tasks, task] })}

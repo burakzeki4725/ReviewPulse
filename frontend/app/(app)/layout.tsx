@@ -1,13 +1,13 @@
 'use client';
 // Shared ReviewPulse navigation and content area for the three project views.
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { BarChart3, KanbanSquare, LogOut, MessageSquareText } from 'lucide-react';
+import { BarChart3, KanbanSquare, LogOut, MessageSquareText, ShieldCheck } from 'lucide-react';
 import { Sidebar, SidebarBody, SidebarLink } from '@/components/ui/sidebar';
 import SessionGate from '@/components/session-gate';
 import { ProjectBar, ProjectProvider, useProject } from '@/components/project-bar';
-import { signOut } from '@/lib/api';
+import { getMe, signOut } from '@/lib/api';
 import Logo from '@/components/logo';
 
 const iconClass = 'h-5 w-5 shrink-0 text-neutral-700 dark:text-neutral-200';
@@ -33,6 +33,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 {links.map((link) => (
                   <SidebarLink key={link.href} link={link} active={pathname.startsWith(link.href)} />
                 ))}
+                <AdminLink active={pathname.startsWith('/admin')} />
               </nav>
             </div>
             <button type="button" onClick={signOut} aria-label="Sign out" title="Sign out" className="flex items-center gap-2 p-2 text-sm">
@@ -42,13 +43,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </SidebarBody>
         </Sidebar>
         <main className="flex-1 overflow-auto">
-          <ProjectProvider>
-            <ProjectContent>{children}</ProjectContent>
-          </ProjectProvider>
+          {pathname.startsWith('/admin') ? (
+            // Administration covers every project, so it needs no project selection.
+            <div className="p-6 md:p-8">{children}</div>
+          ) : (
+            <ProjectProvider>
+              <ProjectContent>{children}</ProjectContent>
+            </ProjectProvider>
+          )}
         </main>
       </div>
     </SessionGate>
   );
+}
+
+/** Only administrators see the link; the backend also refuses everyone else. */
+function AdminLink({ active }: { active: boolean }) {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    getMe().then((me) => setAdmin(Boolean(me.is_admin))).catch(() => setAdmin(false));
+  }, []);
+  if (!admin) return null;
+  return <SidebarLink link={{ label: 'Administration', href: '/admin', icon: <ShieldCheck className={iconClass} /> }} active={active} />;
 }
 
 // Keyed by project: switching projects remounts the page, so its data reloads for the new

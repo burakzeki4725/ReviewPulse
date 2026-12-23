@@ -4,11 +4,12 @@
 // Every open view refreshes when the job ends, so new reviews, analyses and tasks appear.
 
 import { useEffect, useRef, useState } from 'react';
-import { FileUp, LoaderCircle } from 'lucide-react';
-import { getJob, uploadReviews } from '@/lib/api';
+import { CloudDownload, FileUp, LoaderCircle } from 'lucide-react';
+import { getJob, importFromStore, uploadReviews } from '@/lib/api';
 import type { Job } from '@/lib/types';
 import { refreshAnalysisViews } from '@/lib/use-data';
 import { useProject } from '@/components/project-bar';
+import Hint from '@/components/hint';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -20,6 +21,7 @@ const DONE: Job['status'][] = ['success', 'pending', 'failed'];
 type Status =
   | { kind: 'idle' }
   | { kind: 'uploading' }
+  | { kind: 'fetching' }
   | { kind: 'analyzing'; imported: number; updated: number; skipped: number }
   | { kind: 'done'; job: Job; imported: number; updated: number; skipped: number }
   | { kind: 'error'; text: string };
@@ -44,6 +46,33 @@ export default function UploadReviews() {
     setFile(f);
   }
 
+  /** Follows a background job until it ends, or returns null when this page closes. */
+  async function follow(jobId: string) {
+    while (alive.current) {
+      await new Promise((r) => setTimeout(r, POLL_MS));
+      const job = await getJob(jobId);
+      if (DONE.includes(job.status)) return alive.current ? job : null;
+    }
+    return null;
+  }
+
+  const fail = (e: unknown) => {
+    if (alive.current) setStatus({ kind: 'error', text: e instanceof Error ? e.message.replace(/^API error \d+: /, '') : String(e) });
+  };
+
+  async function fetchFromStore() {
+    setStatus({ kind: 'fetching' });
+    try {
+      const job = await follow((await importFromStore()).job_id);
+      if (!job) return;
+      if (job.feed_error) setStatus({ kind: 'error', text: job.feed_error });
+      else setStatus({ kind: 'done', job, imported: job.imported, updated: job.updated, skipped: job.skipped });
+      refreshAnalysisViews();
+    } catch (e) {
+      fail(e);
+    }
+  }
+
   async function upload() {
     if (!file) return;
     setStatus({ kind: 'uploading' });
@@ -54,22 +83,16 @@ export default function UploadReviews() {
       if (input.current) input.current.value = '';
       refreshAnalysisViews(); // the new reviews are already saved
       setStatus({ kind: 'analyzing', ...counts });
-      // Follow the analysis job until it ends (or this page closes).
-      while (alive.current) {
-        await new Promise((r) => setTimeout(r, POLL_MS));
-        const job = await getJob(result.job_id);
-        if (DONE.includes(job.status)) {
-          if (alive.current) setStatus({ kind: 'done', job, ...counts });
-          refreshAnalysisViews();
-          return;
-        }
-      }
+      const job = await follow(result.job_id);
+      if (!job) return;
+      setStatus({ kind: 'done', job, ...counts });
+      refreshAnalysisViews();
     } catch (e) {
-      if (alive.current) setStatus({ kind: 'error', text: e instanceof Error ? e.message.replace(/^API error \d+: /, '') : String(e) });
+      fail(e);
     }
   }
 
-  const busy = status.kind === 'uploading' || status.kind === 'analyzing';
+  const busy = status.kind !== 'idle' && status.kind !== 'done' && status.kind !== 'error';
 
   return (
     <Card className="mb-6 py-4">
@@ -86,14 +109,24 @@ export default function UploadReviews() {
             onChange={(e) => pick(e.target.files?.[0])}
             aria-label="Review file (CSV or JSON, up to 10 MB)"
           />
-          <Button size="sm" disabled={!isOwner || !file || busy} onClick={upload}>
-            {busy && <LoaderCircle className="animate-spin" />}
-            {status.kind === 'uploading' ? 'Uploading…' : 'Upload'}
-          </Button>
+          <Hint text="Saves the reviews in the chosen file, then analyzes them">
+            <Button size="sm" disabled={!isOwner || !file || busy} onClick={upload}>
+              {busy && status.kind !== 'fetching' && <LoaderCircle className="animate-spin" />}
+              {status.kind === 'uploading' ? 'Uploading…' : 'Upload'}
+            </Button>
+          </Hint>
           <span className={problem ? 'text-destructive' : 'text-muted-foreground'} role={problem ? 'alert' : undefined}>
             {problem ?? (file ? `${file.name} · ${(file.size / 1024).toFixed(0)} KB` : 'CSV or JSON, up to 10 MB.')}
             {!problem && !isOwner && ' Only project owners can import reviews.'}
           </span>
+          <div className="ml-auto">
+            <Hint align="end" text="Gets the latest App Store reviews now, without waiting for the hourly import">
+              <Button variant="outline" size="sm" disabled={!isOwner || busy} onClick={fetchFromStore}>
+                {status.kind === 'fetching' ? <LoaderCircle className="animate-spin" /> : <CloudDownload />}
+                {status.kind === 'fetching' ? 'Fetching…' : 'Fetch from App Store'}
+              </Button>
+            </Hint>
+          </div>
         </div>
         <UploadStatus status={status} />
       </CardContent>
@@ -103,6 +136,7 @@ export default function UploadReviews() {
 
 function UploadStatus({ status }: { status: Status }) {
   if (status.kind === 'idle' || status.kind === 'uploading') return null;
+  if (status.kind === 'fetching') return <p role="status" className="text-muted-foreground">Fetching App Store reviews in the background…</p>;
   if (status.kind === 'error') return <p className="text-destructive">Import failed: {status.text}</p>;
   const counts = `${status.imported} new · ${status.updated} updated · ${status.skipped} skipped`;
   if (status.kind === 'analyzing') {
