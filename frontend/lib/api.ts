@@ -120,9 +120,6 @@ export const getAnalyses = (projectId = activeProject) =>
 export const getPending = (projectId = activeProject) =>
   request<PendingState>(`${project(projectId)}/analyses/pending`);
 
-export const queueAnalysis = (mode: 'full' | 'incremental', projectId = activeProject) =>
-  request<{ job_id: string }>(`${project(projectId)}/analysis?mode=${mode}`, { method: 'POST' });
-
 // ---- Owner actions (Ömer's backend; all three are owner-only, 403 otherwise) ----
 
 // Manual category correction. Success returns the Analysis with user_edited=true;
@@ -195,6 +192,19 @@ export const importFromStore = (projectId = activeProject) =>
 
 export const getJob = (jobId: string, projectId = activeProject) =>
   request<Job>(`${project(projectId)}/jobs/${jobId}`);
+
+// A scheduled import or recovery may already be queued for the project. Wait for it instead of failing.
+export async function queueAnalysis(mode: 'full' | 'incremental', projectId = activeProject) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request<{ job_id: string }>(`${project(projectId)}/analysis?mode=${mode}`, { method: 'POST' });
+    } catch (e) {
+      const busy = e instanceof Error && e.message.includes('Another analysis mode is queued');
+      if (!busy || attempt === 40) throw e;
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+    }
+  }
+}
 
 export async function waitForJob(jobId: string, projectId: number) {
   for (let attempt = 0; attempt < 600; attempt++) {

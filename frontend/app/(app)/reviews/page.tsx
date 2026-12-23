@@ -9,7 +9,7 @@ import { ChevronLeft, ChevronRight, Search, Star } from 'lucide-react';
 import { getReviewResults, getTasks } from '@/lib/api';
 import { CATEGORIES, SENTIMENTS, type Analysis, type Review } from '@/lib/types';
 import { useData } from '@/lib/use-data';
-import { cn, dayOf } from '@/lib/utils';
+import { cn, dayOf, foldCase } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState, PageHeader } from '@/components/states';
@@ -44,13 +44,13 @@ export default function ReviewsPage() {
 
   const filtered = useMemo(() => {
     if (!data) return [];
-    const q = filters.q.trim().toLowerCase();
+    const q = foldCase(filters.q.trim());
     return data.reviews
       .filter((r) => !filters.rating || filters.rating.split('-').map(Number).includes(r.rating))
       .filter((r) => !filters.version || r.app_version === filters.version)
       .filter((r) => !filters.from || dayOf(r.date) >= filters.from)
       .filter((r) => !filters.to || dayOf(r.date) <= filters.to)
-      .filter((r) => !q || `${r.title} ${r.text}`.toLowerCase().includes(q))
+      .filter((r) => !q || foldCase(`${r.title} ${r.text}`).includes(q))
       .filter((r) => {
         if (!filters.category && !filters.sentiment) return true;
         const a = data.analyses.get(r.id);

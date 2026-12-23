@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
+import { cn, foldCase } from '@/lib/utils';
 import { exportTasks, moveTask } from '@/lib/api';
 import TaskDetailDialog from '@/components/board/task-detail-dialog';
 import { CATEGORIES, PRIORITIES, STATUSES, type Category, type Priority, type Status, type Task } from '@/lib/types';
@@ -59,7 +59,7 @@ export default function KanbanBoard({ tasks, onTasksChange, onOpenTask, disabled
         .filter((t) => category === 'All' || t.category === category)
         .filter((t) => priority === 'All' || t.priority === priority)
         .filter((t) => assignee === '' || t.assignee_id === Number(assignee))
-        .filter((t) => `${t.title}\n${t.description}`.toLowerCase().includes(search.trim().toLowerCase()))
+        .filter((t) => foldCase(`${t.title}\n${t.description}`).includes(foldCase(search.trim())))
         .sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority] || a.id - b.id),
     [tasks, category, priority, assignee, search],
   );
